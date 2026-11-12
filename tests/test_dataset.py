@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
 
-from timbrepro.dataset import CLIP_S, PEAK, PREROLL_S, render_example, sample_params, split_clips
+from timbrepro.dataset import (CLIP_S, PEAK, PREROLL_S, generate, render_example,
+                               sample_params, split_clips)
 from timbrepro.params import PARAM_NAMES, SAMPLE_RATE as SR
 
 DELAY_MIX = PARAM_NAMES.index("delay_mix")
@@ -70,3 +71,48 @@ def test_render_example_of_silence_is_zero():
     wet = render_example(np.zeros(WINDOW), sample_params(np.random.default_rng(4)))
     assert np.all(np.isfinite(wet))
     assert np.all(wet == 0)
+
+
+def test_generate_writes_shards(tmp_path):
+    clips = [noise(PREROLL_S + CLIP_S, seed=s) for s in range(2)]
+    generate(clips, count=5, out_dir=tmp_path, workers=1, shard_size=2)
+    shards = sorted(tmp_path.glob("shard_*.npz"))
+    assert len(shards) == 3
+    data = [np.load(s) for s in shards]
+    assert sum(len(d["params"]) for d in data) == 5
+    assert data[0]["mels"].shape == (2, 128, 282) and data[0]["mels"].dtype == np.float16
+    assert data[2]["params"].shape == (1, 11) and data[2]["params"].dtype == np.float32
+    stats = np.load(tmp_path / "stats.npz")
+    assert stats["mean"].shape == () and stats["std"] > 0
+
+
+def test_generate_is_reproducible_across_workers(tmp_path):
+    clips = [noise(PREROLL_S + CLIP_S, seed=s) for s in range(2)]
+    generate(clips, count=4, out_dir=tmp_path / "a", workers=1, shard_size=4)
+    generate(clips, count=4, out_dir=tmp_path / "b", workers=2, shard_size=4)
+    a, b = np.load(tmp_path / "a" / "shard_0000.npz"), np.load(tmp_path / "b" / "shard_0000.npz")
+    assert np.array_equal(a["params"], b["params"])
+
+
+def test_generate_saves_audio(tmp_path):
+    clips = [noise(PREROLL_S + CLIP_S)]
+    generate(clips, count=3, out_dir=tmp_path, workers=1, save_audio=2)
+    assert sorted(p.name for p in (tmp_path / "audio").glob("*.wav")) == [
+        "exemplo_0000.wav", "exemplo_0001.wav"]
+
+
+def test_generate_recusa_saida_existente(tmp_path):
+    clips = [noise(PREROLL_S + CLIP_S)]
+    generate(clips, count=2, out_dir=tmp_path, workers=1, shard_size=1)
+    with pytest.raises(FileExistsError, match="--overwrite"):
+        generate(clips, count=1, out_dir=tmp_path, workers=1)
+    assert len(list(tmp_path.glob("shard_*.npz"))) == 2
+
+
+def test_generate_overwrite_apaga_so_shards_e_stats(tmp_path):
+    clips = [noise(PREROLL_S + CLIP_S)]
+    generate(clips, count=3, out_dir=tmp_path, workers=1, shard_size=1)
+    (tmp_path / "notas.txt").write_text("fica")
+    generate(clips, count=1, out_dir=tmp_path, workers=1, shard_size=1, overwrite=True)
+    assert [p.name for p in tmp_path.glob("shard_*.npz")] == ["shard_0000.npz"]
+    assert (tmp_path / "stats.npz").exists() and (tmp_path / "notas.txt").exists()

@@ -1,25 +1,21 @@
-"""Linha de comando: python -m timbrepro {render,live,bench}."""
+"""Linha de comando: python -m timbrepro {render,live,bench,dataset,latency,train,match,evaluate}."""
 
 import argparse
 import time
+from pathlib import Path
 
 import numpy as np
-from scipy.signal import resample_poly
 
+from timbrepro.audio import read_mono
 from timbrepro.chain import FxChain
-from timbrepro.params import BLOCK_SIZE, SAMPLE_RATE, load_preset
+from timbrepro.params import BLOCK_SIZE, PARAM_NAMES, SAMPLE_RATE, load_preset
+from timbrepro.dataset import split_clips
 from timbrepro.synth import synth_di
 
 DEFAULT_PRESET = "presets/crunch.json"
+BAR_WIDTH = 16  # largura das barras de texto do match
+SYNTH_WARNING = "aviso: --di-dir omitido, usando o riff sintético: só serve para teste"
 TAIL_S = 3  # silêncio no fim do render, para ouvir a cauda do delay e do reverb
-
-
-def read_mono(path):
-    import soundfile as sf
-
-    audio, sr = sf.read(path, dtype="float64", always_2d=True)
-    audio = audio.mean(axis=1)
-    return audio if sr == SAMPLE_RATE else resample_poly(audio, SAMPLE_RATE, sr)
 
 
 def cmd_render(args):
@@ -53,6 +49,67 @@ def cmd_bench(args):
           f"pior {np.max(times_ms):.3f} ms")
 
 
+def cmd_dataset(args):
+    from timbrepro.dataset import generate, load_di_clips
+
+    if args.di_dir:
+        clips = load_di_clips(Path(args.di_dir))
+    else:
+        print(SYNTH_WARNING)
+        clips = split_clips(synth_di())
+    print(f"{len(clips)} clipes de DI")
+    start = time.perf_counter()
+    generate(clips, args.count, Path(args.out), args.seed, args.workers, args.shard_size,
+             args.save_audio, args.overwrite)
+    elapsed = time.perf_counter() - start
+    print(f"{args.count} exemplos em {elapsed:.1f} s ({args.count / elapsed:.2f} exemplos/s)")
+
+
+def cmd_latency(args):
+    from timbrepro.latency import measure
+
+    delays = measure(args.device, args.block, args.repeats)
+    print(f"{len(delays)} medições com bloco de {args.block} amostras")
+    print(f"média {np.mean(delays):.1f} ms, pior {np.max(delays):.1f} ms")
+
+
+def cmd_train(args):
+    from timbrepro.train import main as train_main
+
+    train_main(args.data, args.out, args.arch, args.epochs, args.batch, args.lr)
+
+
+def cmd_match(args):
+    from timbrepro.match import pick_windows, predict_params, separate_guitar, write_preset
+    from timbrepro.model import load_predictor
+
+    path = Path(args.input)
+    audio = read_mono(path) if args.no_separate else separate_guitar(path, Path("data/separado"))
+    model, stats = load_predictor(args.model)
+    params = predict_params(model, stats, pick_windows(audio))
+    output = Path(args.output) if args.output else Path("presets") / f"{path.stem}.json"
+    write_preset(params, output, path.stem)
+    for name, value in zip(PARAM_NAMES, np.round(np.clip(params, 0, 1), 3)):
+        filled = int(round(value * BAR_WIDTH))
+        print(f"{name:<15} {'█' * filled}{'░' * (BAR_WIDTH - filled)} {value:.2f}")
+    print(f"preset gravado em {output}")
+    if args.live:
+        from timbrepro.live import run
+
+        run(output, args.block, args.device, False)
+
+
+def cmd_evaluate(args):
+    from timbrepro.evaluate import evaluate
+
+    if not args.di_dir:
+        print(SYNTH_WARNING)
+    result = evaluate(args.model, Path(args.data), args.di_dir, args.n)
+    print(f"{'método':<10} {'mel_l1 (dB)':>12} {'mrstft':>10}")
+    for method, m in result.items():
+        print(f"{method:<10} {m['mel_l1']:>12.3f} {m['mrstft']:>10.3f}")
+
+
 def device_id(value):
     """Número ou nome do dispositivo; "12,10" separa entrada e saída."""
     ids = [int(v) if v.isdigit() else v for v in value.split(",")]
@@ -81,6 +138,55 @@ def main():
     bench.add_argument("--preset", default=DEFAULT_PRESET)
     bench.add_argument("--block", type=int, default=BLOCK_SIZE, help="amostras por bloco")
     bench.set_defaults(func=cmd_bench)
+
+    dataset = commands.add_parser("dataset", help="gera o dataset de treino (mel + parâmetros)")
+    dataset.add_argument("--di-dir", help="pasta com DI (wav/flac); sem isto, usa um riff sintético")
+    dataset.add_argument("--out", default="data/dataset")
+    dataset.add_argument("--count", type=int, default=20000)
+    dataset.add_argument("--workers", type=int, default=4)
+    dataset.add_argument("--seed", type=int, default=0)
+    dataset.add_argument("--shard-size", type=int, default=1000,
+                         help="exemplos por shard; o treino precisa de ao menos 3 shards")
+    dataset.add_argument("--overwrite", action="store_true",
+                         help="apaga shards e stats existentes na pasta de saída")
+    dataset.add_argument("--save-audio", type=int, default=0, metavar="N",
+                         help="grava os N primeiros exemplos em wav, para ouvir")
+    dataset.set_defaults(func=cmd_dataset)
+
+    latency = commands.add_parser("latency", help="mede a latência de ida e volta com um cabo de loopback")
+    latency.add_argument("--block", type=int, default=BLOCK_SIZE, help="amostras por bloco")
+    latency.add_argument("--device", type=device_id,
+                         help='número ou nome do dispositivo; "12,10" separa entrada e saída')
+    latency.add_argument("--repeats", type=int, default=5)
+    latency.set_defaults(func=cmd_latency)
+
+    train = commands.add_parser("train", help="treina a rede e mede o MAE contra as linhas de base")
+    train.add_argument("--data", default="data/dataset")
+    train.add_argument("--out", default="checkpoints")
+    train.add_argument("--arch", choices=("cnn", "resnet"), default="cnn")
+    train.add_argument("--epochs", type=int, default=30)
+    train.add_argument("--batch", type=int, default=64)
+    train.add_argument("--lr", type=float, default=1e-3)
+    train.set_defaults(func=cmd_train)
+
+    match = commands.add_parser("match", help="prevê o preset de uma música e grava em JSON")
+    match.add_argument("input", help="música (wav/flac/mp3)")
+    match.add_argument("--output", help="preset de saída; padrão presets/<nome da música>.json")
+    match.add_argument("--model", default="checkpoints/cnn.pt")
+    match.add_argument("--no-separate", action="store_true",
+                       help="usa o áudio como está, sem isolar a guitarra com o Demucs")
+    match.add_argument("--live", action="store_true", help="toca ao vivo com o preset gravado")
+    match.add_argument("--block", type=int, default=BLOCK_SIZE, help="amostras por bloco")
+    match.add_argument("--device", type=device_id,
+                       help='número ou nome do dispositivo; "12,10" separa entrada e saída')
+    match.set_defaults(func=cmd_match)
+
+    evaluate = commands.add_parser("evaluate", help="compara o som do preset previsto com as linhas de base")
+    evaluate.add_argument("--model", default="checkpoints/cnn.pt")
+    evaluate.add_argument("--data", default="data/dataset")
+    evaluate.add_argument("--di-dir", help="pasta com DI; sem isto, usa um riff sintético")
+    evaluate.add_argument("--n", type=int, default=200, help="exemplos do teste")
+    evaluate.set_defaults(func=cmd_evaluate)
 
     args = parser.parse_args()
     args.func(args)
