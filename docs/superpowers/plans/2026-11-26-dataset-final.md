@@ -21,7 +21,7 @@
 | Fonte | DI elétrico útil | Guitarras e guitarristas | Conteúdo | Formato original | Licença dos dados | Acesso |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Guitar-TECHS** | ≈301 min | 3 guitarristas, cada um com 1 guitarra: P1 Ibanez PF300 (ponte), P2 EVH Wolfgang (braço), P3 Sire T7 (meio) | Técnicas, notas, escalas e acordes (P1, P2); 12 trechos musicais (P3, 8 min) | 48 kHz/24 bit, mono ou dual-mono; Bendings e Vibrato do P1 a 44,1 kHz | **CC BY 4.0** | Aberto, 4,1 GB em 9 ZIPs |
-| **GOAT** | ≈354 min | Strat 66%, Strandberg, Jazzmaster, Les Paul; nº de guitarristas não informado | Covers de músicas, partes de guitarra | 44,1 kHz/16 bit, mono | **CC BY-NC 4.0**, só pesquisa | **Pedido de acesso** no Zenodo 15690894 |
+| ~~GOAT~~ | ≈354 min | | Covers de músicas | | CC BY-NC 4.0, só pesquisa | **Fora: o grupo decidiu não pedir acesso (26/11)** |
 | **IDMT-SMT-Guitar** | ≈208 min (≈169 min musicais) | 7 guitarras no total; d2: Les Paul, Strat, Aristides; d4: Career SG e Ibanez 2820 | d1 notas e acordes; d2 licks; d3 peças; d4 64 peças × 2 andamentos | 44,1 kHz, 16/24 bit, mono | **CC BY-NC-ND 4.0** | Aberto, 1,3 GB |
 | **EGDB** | 118 min | 1 guitarrista, Strat-type com captador **hexafônico somado** | Solos, arpejos, comping | 44,1 kHz/16 bit, mono | **Não encontrada** | Pasta pública no Google Drive |
 | **EGFxSet** | 57,5 min (notas) | 1 guitarrista, Strat, 5 posições de captador | 138 notas × 5 captadores, limpas e com 12 pedais reais | 48 kHz/24 bit, mono, 5 s por arquivo | **CC BY 4.0** | Aberto, 5,8 GB (só 13 ZIPs) |
@@ -34,16 +34,6 @@
 - Os arquivos são longos (técnicas de 1,6 a 9 min; `allsinglenotes` com 552 s). Atribuir cada arquivo a uma partição primeiro e só depois cortar.
 - Atenção: o nível é baixo (RMS de −27 a −44 dBFS nos trechos medidos) e há pausas longas entre notas. A normalização e o filtro de silêncio são obrigatórios.
 - Estéreo é dual-mono: usar o canal 0, em vez da média, para não somar ruído à toa.
-
-**GOAT: o maior volume musical, se o acesso sair.**
-- Usar só `*_di.wav`. Descartar `_amp1` a `_amp5` (NAM com IR), `_gp.wav` e `_gp_di.wav` (sínteses do Guitar Pro).
-- Unidade de vazamento: **a música**. Partes de guitarra da mesma música viram arquivos diferentes. Como os nomes de música foram removidos, o agrupamento depende do CSV do pacote. Se o CSV não tiver a música, agrupar pelo prefixo do item e conferir à mão.
-- O `test_in` do GOAT segue o notebook dos autores: as músicas com 'Dani', 'Lithium' e 'Reptilia' no caminho. Assim os números ficam comparáveis.
-- Atenção:
-  - cerca de 2 s de silêncio digital no início;
-  - picos até −0,9 dBFS;
-  - alguns itens truncados (issue #1).
-- A licença é não comercial e o acesso é só para pesquisa. Os shards derivados **não podem ser publicados** (ver 2.4).
 
 **IDMT-SMT-Guitar: complemento musical e uma guitarra para o `test_out`.**
 - Todo o material elétrico é DI. **Excluir `acoustic_mic` e `acoustic_pickup`** do d4.
@@ -81,24 +71,24 @@
 
 ### 1.3 Volumes resultantes
 
-| Partição | Fontes | DI (sem GOAT) | DI (com GOAT) |
-| --- | --- | --- | --- |
-| treino + validação + `test_in` | Guitar-TECHS P1+P2, IDMT d2 licks + d3 + d4 Ibanez, GOAT | ≈400 min | ≈754 min |
+| Partição | Fontes | DI |
+| --- | --- | --- |
+| treino + validação + `test_in` | Guitar-TECHS P1+P2, IDMT d2 licks + d3 + d4 Ibanez | ≈400 min |
 | `test_out` | Guitar-TECHS P3, IDMT d4 Career SG, EGDB (opcional) | ≈71 min (+118 com EGDB) | igual |
 | validação externa | EGFxSet: 690 notas limpas × 9 pedais | — | — |
 
 Os volumes ainda contam o silêncio. O filtro de −40 dBFS por janela vai cortar uma parte, mais no Guitar-TECHS do que nas outras fontes.
 
-**Desequilíbrio de conteúdo:** sem o GOAT, o treino fica dominado por escalas e acordes do Guitar-TECHS, e o `match` vai ver trechos de música. O sorteio dos exemplos precisa de pesos por tipo de conteúdo (Task 3). A meta é pelo menos 50% de exemplos vindos de material musical.
+**Desequilíbrio de conteúdo:** sem o GOAT (decisão de 26/11), o treino fica dominado por escalas e acordes do Guitar-TECHS, e o `match` vai ver trechos de música. O sorteio dos exemplos precisa de pesos por tipo de conteúdo (Task 3). A meta é pelo menos 50% de exemplos vindos de material musical.
 
 ---
 
 ## 2. Decisões para o grupo, antes de começar
 
-1. **Pedir acesso ao GOAT?** Recomendado: o pedido é feito com uma conta Zenodo, num formulário com a descrição do uso. Precisa de alguém do grupo com conta, que declare uso acadêmico de pesquisa. Enquanto a resposta não chega, o plano roda sem o GOAT.
+1. ~~Pedir acesso ao GOAT?~~ **Decidido em 26/11: não.** O plano segue só com fontes de acesso aberto.
 2. **EGDB:** mandar um e-mail aos autores (contato no demo do projeto) pedindo autorização para uso acadêmico. Sem resposta, fica fora.
 3. **IDMT-SMT-Guitar com "ND":** usar só internamente, sem distribuir o áudio processado. A leitura de que gerar derivados para treinar, sem distribuí-los, é permitido é uma interpretação nossa. Se o grupo quiser certeza, pergunte ao contato da Fraunhofer.
-4. **Onde os dados ficam:** o repositório é **público**. `data/` já é ignorado pelo git; manter assim. No Google Drive, a pasta `TimbrePro/` **não pode ser compartilhada publicamente**, porque os shards derivados do GOAT e do IDMT não podem ser redistribuídos. Os pesos treinados (`.pt`) também não vão para o repositório; isso já está no `.gitignore`.
+4. **Onde os dados ficam:** o repositório é **público**. `data/` já é ignorado pelo git; manter assim. No Google Drive, a pasta `TimbrePro/` **não pode ser compartilhada publicamente**, porque os shards derivados do IDMT não podem ser redistribuídos. Os pesos treinados (`.pt`) também não vão para o repositório; isso já está no `.gitignore`.
 5. **Nível de referência do DI:** a proposta é **RMS ativo de −20 dBFS** (RMS só das partes com som). Se o pico passar de −1 dBFS depois do ganho, o ganho é reduzido até caber. O mesmo nível vai valer para a calibração do ganho de entrada ao vivo (Task 7).
 
 ---
@@ -148,7 +138,7 @@ data/
 - abre caminho para o ajuste fino com recompensa pelo som, porque dá para reconstruir o DI de cada exemplo.
 
 **Espaço:**
-- Downloads: cerca de 4,1 GB (Guitar-TECHS), 1,3 GB (IDMT), 4,5 GB (EGFxSet, 10 ZIPs) e o tamanho do GOAT, ainda desconhecido.
+- Downloads: cerca de 4,1 GB (Guitar-TECHS), 1,3 GB (IDMT), 4,5 GB (EGFxSet, 10 ZIPs).
 - `data/di` em FLAC: estimativa de 3 a 5 GB.
 - Os 22.000 exemplos ocupam cerca de 1,6 GB.
 
@@ -161,7 +151,6 @@ O Drive gratuito tem 15 GB, então **gerem o dataset localmente e subam só `dat
 1. **A partição é decidida por `grupo`, antes de cortar janelas.** Nenhuma gravação aparece em duas partições.
 2. **`test_out` é fixo por lista,** não sorteado: Guitar-TECHS P3, IDMT d4 Career SG e, com autorização, o EGDB. Mede a generalização para guitarra, captador e guitarrista novos.
 3. **`test_in` e `val` são sorteados por grupo, dentro de cada fonte e de cada tipo de conteúdo,** com a meta de 10% e 10% da duração útil:
-   - **GOAT:** o `test_in` são as 3 músicas do notebook dos autores, e o resto da regra dos 10% completa a partir daí.
    - **Guitar-TECHS P1 e P2:** por arquivo, garantindo que cada partição tenha escalas, acordes e pelo menos uma técnica de cada guitarrista. Como só há 5 técnicas por guitarrista, a regra é técnicas diferentes em cada partição.
    - **IDMT d2:** por número do lick. **IDMT d4 Ibanez:** por peça.
 4. **O sorteio é determinístico:** `hash(semente, grupo)`. Mudar a semente muda a divisão, e o manifesto registra qual foi usada.
@@ -176,7 +165,7 @@ O Drive gratuito tem 15 GB, então **gerem o dataset localmente e subam só `dat
 ### Task 1: download e extração
 
 - [ ] Baixar Guitar-TECHS (9 ZIPs), IDMT-SMT-Guitar (1 ZIP, conferir o MD5 `06796e08731bccffaed6ae59361486e4`) e EGFxSet (`Clean.zip` mais os 9 pedais e `egfxset_metadata.csv`) para `data/raw/<fonte>/`.
-- [ ] Pedir acesso ao GOAT (decisão 2.1) e escrever aos autores do EGDB (decisão 2.2).
+- [ ] Escrever aos autores do EGDB, se o grupo quiser (decisão 2.2).
 - [ ] Anotar num `data/raw/FONTES.md` a data, a URL, a versão e a licença de cada download.
 
 ### Task 2: `timbrepro/prepare.py` (DI normalizado e manifesto)
@@ -190,7 +179,6 @@ Funções comuns, sem `torch`:
 Um adaptador por fonte devolve registros do manifesto. Cada um lista os arquivos certos, preenche guitarrista, guitarra, captador, conteúdo e grupo, e aplica as regras específicas:
 - corte do início do IDMT d4;
 - descarte dos arquivos de inicialização do IDMT d2;
-- filtro `_di.wav` do GOAT;
 - ordem numérica do EGDB.
 
 A linha de comando é `python -m timbrepro prepare --source guitar-techs --raw data/raw/guitar-techs`, que grava em `data/di/` e acrescenta ou atualiza linhas do `manifest.csv`.
@@ -267,11 +255,11 @@ A métrica é a fração das notas em que a mudança vai na direção esperada, 
 ```text
 Task 1 ──► Task 2 ──► Task 3 ──► gerar piloto ──► Task 6 (escuta) ──► gerar completo ──► Task 4 ──► treino no Colab
    │                                                                                       │
-   └── pedidos GOAT/EGDB (em paralelo; entram numa segunda geração)                       └──► Task 5 (EGFxSet)
+   └── pedido ao EGDB (em paralelo; entra numa segunda geração)                         └──► Task 5 (EGFxSet)
 Task 7 é independente e pode ser feita por outra pessoa do grupo.
 ```
 
-A primeira geração sai sem o GOAT e sem o EGDB. Se o acesso chegar, rodem `prepare` nas fontes novas, depois `assign_splits` (as fontes antigas mantêm a partição, porque o sorteio é por grupo) e gerem de novo. O `meta.json` registra qual versão do manifesto originou cada dataset.
+A primeira geração sai sem o EGDB. Se a autorização chegar, rodem `prepare` nas fontes novas, depois `assign_splits` (as fontes antigas mantêm a partição, porque o sorteio é por grupo) e gerem de novo. O `meta.json` registra qual versão do manifesto originou cada dataset.
 
 ---
 
@@ -292,10 +280,6 @@ A primeira geração sai sem o GOAT e sem o EGDB. Se o acesso chegar, rodem `pre
 
 **Guitar-TECHS:**
 - [Zenodo 14963133](https://zenodo.org/records/14963133) · [site](https://guitar-techs.github.io/) · [arXiv 2501.03720](https://arxiv.org/abs/2501.03720)
-
-**GOAT:**
-- [dataset, Zenodo 15690894 (restrito)](https://zenodo.org/records/15690894) · [arXiv 2509.22655](https://arxiv.org/abs/2509.22655)
-- [GitHub](https://github.com/JackJamesLoth/GOAT-Dataset) · [notebook render_amp](https://github.com/JackJamesLoth/GOAT-Dataset/blob/main/render_amp.ipynb) · [issues](https://github.com/JackJamesLoth/GOAT-Dataset/issues)
 
 **IDMT-SMT-Guitar:**
 - [Zenodo 7544110](https://zenodo.org/records/7544110) · [página da Fraunhofer](https://www.idmt.fraunhofer.de/en/publications/datasets/guitar.html)
