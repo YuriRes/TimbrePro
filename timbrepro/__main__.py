@@ -1,6 +1,7 @@
 """Linha de comando: python -m timbrepro {render,live,bench,dataset,latency,train,match,evaluate}."""
 
 import argparse
+import sys
 import time
 from pathlib import Path
 
@@ -116,7 +117,15 @@ def device_id(value):
     return ids[0] if len(ids) == 1 else tuple(ids)
 
 
+def use_utf8(stream):
+    """Saída redirecionada no Windows usa cp1252, que não tem os caracteres das barras do match."""
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main():
+    use_utf8(sys.stdout)
+    use_utf8(sys.stderr)
     parser = argparse.ArgumentParser(prog="timbrepro", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
 
