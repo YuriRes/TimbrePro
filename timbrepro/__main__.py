@@ -1,4 +1,4 @@
-"""Linha de comando: python -m timbrepro {render,live,bench,dataset,latency,train,match,evaluate}."""
+"""Linha de comando: python -m timbrepro {render,live,bench,prepare,split,dataset,latency,train,match,evaluate}."""
 
 import argparse
 import sys
@@ -50,9 +50,46 @@ def cmd_bench(args):
           f"pior {np.max(times_ms):.3f} ms")
 
 
-def cmd_dataset(args):
-    from timbrepro.dataset import generate, load_di_clips
+def cmd_prepare(args):
+    from timbrepro.prepare import prepare
 
+    start = time.perf_counter()
+    gravados, silenciosos = prepare(args.source, Path(args.raw), Path(args.di_dir),
+                                    Path(args.manifest), args.workers)
+    print(f"{gravados} arquivos DI em {Path(args.di_dir) / args.source} "
+          f"({silenciosos} descartados por silêncio) em {time.perf_counter() - start:.1f} s")
+    print(f"manifesto atualizado: {args.manifest}")
+
+
+def cmd_split(args):
+    from timbrepro.prepare import read_manifest, write_manifest
+    from timbrepro.splits import assign_splits, resumo
+
+    linhas = assign_splits(read_manifest(args.manifest), args.seed)
+    write_manifest(args.manifest, linhas)
+    print(f"partições gravadas em {args.manifest} (semente {args.seed}); minutos úteis:")
+    for (particao, fonte), minutos in resumo(linhas).items():
+        print(f"  {particao:<9} {fonte:<14} {minutos:7.1f}")
+
+
+def cmd_dataset(args):
+    from timbrepro.dataset import generate, generate_partitions, load_di_clips
+
+    if args.manifest:
+        from timbrepro.prepare import read_manifest
+
+        start = time.perf_counter()
+        meta = generate_partitions(read_manifest(args.manifest), Path(args.di_root),
+                                   Path(args.out), args.count, args.eval_count, args.seed,
+                                   args.workers, args.shard_size, args.musical_share,
+                                   args.save_audio, args.overwrite)
+        total = sum(p["exemplos"] for p in meta["particoes"].values())
+        elapsed = time.perf_counter() - start
+        for particao, p in meta["particoes"].items():
+            print(f"  {particao:<9} {p['exemplos']:6d} exemplos de {p['trechos']} trechos "
+                  f"({p['trechos_musicais']} musicais)")
+        print(f"{total} exemplos em {elapsed:.1f} s ({total / elapsed:.2f} exemplos/s)")
+        return
     if args.di_dir:
         clips = load_di_clips(Path(args.di_dir))
     else:
@@ -77,7 +114,7 @@ def cmd_latency(args):
 def cmd_train(args):
     from timbrepro.train import main as train_main
 
-    train_main(args.data, args.out, args.arch, args.epochs, args.batch, args.lr)
+    train_main(args.data, args.out, args.arch, args.epochs, args.batch, args.lr, args.loader_workers)
 
 
 def cmd_match(args):
@@ -103,7 +140,9 @@ def cmd_match(args):
 def cmd_evaluate(args):
     from timbrepro.evaluate import evaluate
 
-    if not args.di_dir:
+    from timbrepro.train import is_partitioned
+
+    if not args.di_dir and not is_partitioned(args.data):
         print(SYNTH_WARNING)
     result = evaluate(args.model, Path(args.data), args.di_dir, args.n)
     print(f"{'método':<10} {'mel_l1 (dB)':>12} {'mrstft':>10}")
@@ -148,10 +187,31 @@ def main():
     bench.add_argument("--block", type=int, default=BLOCK_SIZE, help="amostras por bloco")
     bench.set_defaults(func=cmd_bench)
 
+    prep = commands.add_parser("prepare", help="normaliza o DI de uma fonte e atualiza o manifesto")
+    prep.add_argument("--source", required=True, choices=("guitar-techs", "idmt", "egdb"))
+    prep.add_argument("--raw", required=True, help="pasta com a fonte baixada e extraída")
+    prep.add_argument("--di-dir", default="data/di")
+    prep.add_argument("--manifest", default="data/manifest.csv")
+    prep.add_argument("--workers", type=int, default=4)
+    prep.set_defaults(func=cmd_prepare)
+
+    split = commands.add_parser("split", help="divide o manifesto em train, val, test_in e test_out")
+    split.add_argument("--manifest", default="data/manifest.csv")
+    split.add_argument("--seed", type=int, default=0)
+    split.set_defaults(func=cmd_split)
+
     dataset = commands.add_parser("dataset", help="gera o dataset de treino (mel + parâmetros)")
+    dataset.add_argument("--manifest",
+                         help="gera uma pasta por partição a partir do manifesto (rode split antes)")
+    dataset.add_argument("--di-root", default="data/di", help="DI preparado, com --manifest")
+    dataset.add_argument("--eval-count", type=int, default=2000,
+                         help="exemplos de val, test_in e test_out, com --manifest")
+    dataset.add_argument("--musical-share", type=float, default=0.5,
+                         help="fração do treino sorteada de música e licks, com --manifest")
     dataset.add_argument("--di-dir", help="pasta com DI (wav/flac); sem isto, usa um riff sintético")
     dataset.add_argument("--out", default="data/dataset")
-    dataset.add_argument("--count", type=int, default=20000)
+    dataset.add_argument("--count", type=int, default=20000,
+                         help="exemplos (com --manifest, só os de treino)")
     dataset.add_argument("--workers", type=int, default=4)
     dataset.add_argument("--seed", type=int, default=0)
     dataset.add_argument("--shard-size", type=int, default=1000,
@@ -176,6 +236,8 @@ def main():
     train.add_argument("--epochs", type=int, default=30)
     train.add_argument("--batch", type=int, default=64)
     train.add_argument("--lr", type=float, default=1e-3)
+    train.add_argument("--loader-workers", type=int, default=0,
+                       help="processos que preparam os lotes; com GPU, experimente 2 a 4")
     train.set_defaults(func=cmd_train)
 
     match = commands.add_parser("match", help="prevê o preset de uma música e grava em JSON")

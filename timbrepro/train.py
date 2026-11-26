@@ -111,26 +111,50 @@ def _mae_teste(net, loader, device):
     return mae_ponderado(torch.cat(previsoes).numpy(), torch.cat(alvos).numpy())
 
 
-def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3):
+def is_partitioned(data_dir):
+    """Dataset gerado do manifesto: uma pasta por partição (train, val, test_in e, às vezes, test_out)."""
+    return all((Path(data_dir) / p).is_dir() for p in ("train", "val", "test_in"))
+
+
+def _shards(pasta):
+    return sorted(Path(pasta).glob("shard_*.npz"))
+
+
+def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3, loader_workers=0):
+    """Treina e grava `<arch>.pt` e `<arch>_mae.json` em `out_dir`.
+
+    `loader_workers` > 0 prepara os lotes em processos paralelos (útil com GPU). No Windows cada
+    processo recebe uma cópia do dataset na memória, então comece com 2 a 4.
+    """
     data_dir, out_dir = Path(data_dir), Path(out_dir)
-    with np.load(data_dir / "stats.npz") as s:
+    particionado = is_partitioned(data_dir)
+    with np.load(data_dir / ("train" if particionado else "") / "stats.npz") as s:
         stats = {"mean": float(s["mean"]), "std": float(s["std"])}
-    treino, val, teste = split_shards(data_dir.glob("shard_*.npz"))
+    if particionado:
+        treino, val = _shards(data_dir / "train"), _shards(data_dir / "val")
+        testes = {nome: _shards(data_dir / nome) for nome in ("test_in", "test_out")
+                  if (data_dir / nome).is_dir()}
+    else:  # modo antigo: uma pasta só, dividida por shard
+        treino, val, teste = split_shards(data_dir.glob("shard_*.npz"))
+        testes = {"teste": teste}
     ds_treino = ShardDataset(treino, stats, augment=True)
     ds_val = ShardDataset(val, stats, augment=False)
-    ds_teste = ShardDataset(teste, stats, augment=False)
-    print(f"{len(ds_treino)} treino, {len(ds_val)} validação, {len(ds_teste)} teste")
+    ds_testes = {nome: ShardDataset(s, stats, augment=False) for nome, s in testes.items()}
+    tamanhos = ", ".join(f"{len(d)} {n}" for n, d in ds_testes.items())
+    print(f"{len(ds_treino)} treino, {len(ds_val)} validação, {tamanhos}")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"dispositivo: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device == "cuda" else ""))
     torch.manual_seed(SEED)
     net = (TimbreCNN() if arch == "cnn" else make_resnet18()).to(device)
     opt = torch.optim.Adam(net.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
     def carrega(ds, embaralha):
-        return DataLoader(ds, batch_size=batch, shuffle=embaralha, num_workers=0)
+        return DataLoader(ds, batch_size=batch, shuffle=embaralha, num_workers=loader_workers,
+                          persistent_workers=loader_workers > 0, pin_memory=device == "cuda")
 
-    l_treino, l_val, l_teste = carrega(ds_treino, True), carrega(ds_val, False), carrega(ds_teste, False)
+    l_treino, l_val = carrega(ds_treino, True), carrega(ds_val, False)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     melhor, melhor_estado = float("inf"), None
@@ -156,9 +180,14 @@ def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3):
                            "(epochs=0 ou perda NaN); nada para salvar")
     net.load_state_dict(melhor_estado)
 
-    mae = {"modelo": _mae_teste(net, l_teste, device),
-           **baseline_mae(ds_treino.params, ds_teste.params)}
-    mae = {k: {n: float(v) for n, v in zip(PARAM_NAMES, vals)} for k, vals in mae.items()}
+    def por_parametro(ds_teste):
+        valores = {"modelo": _mae_teste(net, carrega(ds_teste, False), device),
+                   **baseline_mae(ds_treino.params, ds_teste.params)}
+        return {k: {n: float(v) for n, v in zip(PARAM_NAMES, vals)} for k, vals in valores.items()}
+
+    mae = {nome: por_parametro(ds) for nome, ds in ds_testes.items()}
+    if not particionado:  # mantém o formato antigo do json: {modelo, media, aleatorio}
+        mae = mae["teste"]
     (out_dir / f"{arch}_mae.json").write_text(json.dumps(mae, indent=2), encoding="utf-8")
     print(json.dumps(mae, indent=2))
     return mae

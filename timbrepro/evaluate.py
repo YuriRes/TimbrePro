@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import get_window
 
-from timbrepro.dataset import load_di_clips, render_example, split_clips
+from timbrepro.dataset import load_di_clips, read_window, render_example, split_clips
 from timbrepro.features import log_mel
 from timbrepro.params import PARAM_NAMES
 from timbrepro.synth import synth_di
@@ -41,18 +41,33 @@ def evaluate(model_path, data_dir, di_dir, n=200):
     """Médias de mel_l1 e mrstft por método, contra a referência renderizada com o preset real."""
     from timbrepro.match import predict_params
     from timbrepro.model import load_predictor
-    from timbrepro.train import split_shards
+    from timbrepro.train import is_partitioned, split_shards
 
-    train, _, test = split_shards(sorted(Path(data_dir).glob("shard_*.npz")))
+    data_dir = Path(data_dir)
+    if is_partitioned(data_dir):
+        # dataset do manifesto: renderiza com o mesmo trecho de DI que gerou cada exemplo
+        train = sorted((data_dir / "train").glob("shard_*.npz"))
+        test = sorted((data_dir / "test_in").glob("shard_*.npz"))
+        origens = np.concatenate([np.load(p)["clip_ids"] for p in test])[:n]
+        caminhos = {p.stem: p for p in Path(di_dir or "data/di").rglob("*.flac")}
+
+        def clip_de(i):
+            rid, start = str(origens[i]).rsplit("@", 1)
+            return read_window(caminhos[rid], int(start))
+    else:
+        train, _, test = split_shards(sorted(data_dir.glob("shard_*.npz")))
+        clips = load_di_clips(di_dir) if di_dir else split_clips(synth_di())
+
+        def clip_de(i):
+            return clips[np.random.default_rng([0, i]).integers(len(clips))]
     real = np.concatenate([np.load(p)["params"] for p in test])[:n].astype(np.float64)
     mean = np.concatenate([np.load(p)["params"] for p in train]).astype(np.float64).mean(axis=0)
-    clips = load_di_clips(di_dir) if di_dir else split_clips(synth_di())
     predict, stats = load_predictor(model_path)
     random = np.random.default_rng(0).random((len(real), len(PARAM_NAMES)))
 
     scores = {m: {"mel_l1": [], "mrstft": []} for m in METHODS}
     for i, params in enumerate(real):
-        clip = clips[np.random.default_rng([0, i]).integers(len(clips))]
+        clip = clip_de(i)
         ref = render_example(clip, params)
         guess = {"previsto": predict_params(predict, stats, [ref]), "media": mean,
                  "aleatorio": random[i]}

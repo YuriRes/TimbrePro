@@ -67,6 +67,17 @@ def test_uma_epoca_grava_checkpoint_e_predictor(tmp_path):
     assert y.shape == (3, 11) and y.min() >= 0 and y.max() <= 1
 
 
+def test_dataset_particionado_mede_test_in_e_test_out(tmp_path):
+    dados, saida = tmp_path / "d", tmp_path / "out"
+    for particao in ("train", "val", "test_in", "test_out"):
+        (dados / particao).mkdir(parents=True)
+        _dados_sinteticos(dados / particao, shards=1, por_shard=3)
+    main(dados, saida, arch="cnn", epochs=1, batch=2)
+    mae = json.loads((saida / "cnn_mae.json").read_text())
+    assert set(mae) == {"test_in", "test_out"}
+    assert set(mae["test_out"]) == {"modelo", "media", "aleatorio"}
+
+
 def test_mae_ignora_parametros_de_mix_zerado():
     alvo = np.full((4, 11), 0.5)
     alvo[:, PARAM_NAMES.index("delay_mix")] = 0.0

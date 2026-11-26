@@ -49,3 +49,27 @@ def test_evaluate_devolve_os_tres_metodos(tmp_path):
     for metricas in r.values():
         assert set(metricas) == {"mel_l1", "mrstft"}
         assert all(np.isfinite(v) for v in metricas.values())
+
+
+def test_evaluate_particionado_usa_o_trecho_de_origem(tmp_path):
+    pytest.importorskip("torch")
+    import soundfile as sf
+
+    from timbrepro.dataset import generate_partitions
+    from timbrepro.params import SAMPLE_RATE
+    from timbrepro.train import main
+
+    di = tmp_path / "di" / "fonte"
+    di.mkdir(parents=True)
+    linhas = []
+    for i, particao in enumerate(("train", "val", "test_in")):
+        audio = 0.1 * np.random.default_rng(i).uniform(-1, 1, 7 * SAMPLE_RATE)
+        sf.write(di / f"arq{i}.flac", audio, SAMPLE_RATE, subtype="PCM_24")
+        linhas.append({"id": f"arq{i}", "fonte": "fonte", "conteudo": "musica", "particao": particao})
+    dados, saida = tmp_path / "dataset", tmp_path / "out"
+    generate_partitions(linhas, tmp_path / "di", dados, train_count=4, eval_count=2, workers=1,
+                        shard_size=2)
+    main(dados, saida, arch="cnn", epochs=1, batch=2)
+    r = evaluate(saida / "cnn.pt", dados, tmp_path / "di", n=2)
+    assert set(r) == {"previsto", "media", "aleatorio"}
+    assert all(np.isfinite(v) for m in r.values() for v in m.values())
