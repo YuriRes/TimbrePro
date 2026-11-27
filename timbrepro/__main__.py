@@ -1,4 +1,4 @@
-"""Linha de comando: python -m timbrepro {render,live,bench,prepare,split,dataset,latency,train,match,evaluate}."""
+"""Linha de comando: python -m timbrepro {render,live,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real}."""
 
 import argparse
 import sys
@@ -137,9 +137,25 @@ def cmd_match(args):
         run(output, args.block, args.device, False)
 
 
+def cmd_validate_real(args):
+    import json
+
+    from timbrepro.model import load_predictor
+    from timbrepro.validate_real import valida
+
+    predict, stats = load_predictor(args.model)
+    resultado = valida(predict, stats, Path(args.egfx), limite=args.limit)
+    print(f"{'pedal':<14} {'parâmetro':<11} {'notas':>5} {'subiu':>6} {'mediana Δ':>10}")
+    for pedal, r in resultado.items():
+        print(f"{pedal:<14} {r['parametro']:<11} {r['notas']:>5} {r['fracao_subiu']:>6.0%} "
+              f"{r['mediana_delta']:>+10.3f}")
+    if args.out:
+        Path(args.out).write_text(json.dumps(resultado, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"resultado gravado em {args.out}")
+
+
 def cmd_evaluate(args):
     from timbrepro.evaluate import evaluate
-
     from timbrepro.train import is_partitioned
 
     if not args.di_dir and not is_partitioned(args.data):
@@ -258,6 +274,14 @@ def main():
     evaluate.add_argument("--di-dir", help="pasta com DI; sem isto, usa um riff sintético")
     evaluate.add_argument("--n", type=int, default=200, help="exemplos do teste")
     evaluate.set_defaults(func=cmd_evaluate)
+
+    real = commands.add_parser("validate-real",
+                               help="validação externa: limpo × pedais reais do EGFxSet")
+    real.add_argument("--egfx", default="data/raw/egfxset", help="pasta do EGFxSet extraído")
+    real.add_argument("--model", default="checkpoints/cnn.pt")
+    real.add_argument("--limit", type=int, help="usa só as N primeiras notas de cada pedal")
+    real.add_argument("--out", help="grava o resultado em JSON")
+    real.set_defaults(func=cmd_validate_real)
 
     args = parser.parse_args()
     args.func(args)
