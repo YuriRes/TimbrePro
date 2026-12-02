@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pytest
 
 from timbrepro.dataset import CLIP_S, normalize_peak
 from timbrepro.features import log_mel
@@ -79,3 +80,35 @@ def test_predict_params_standardizes_normalized_windows():
     predict_params(fake_model, {"mean": 1.0, "std": 2.0}, [w])
     esperado = (log_mel(normalize_peak(w)) - 1.0) / 2.0
     np.testing.assert_allclose(seen["mels"][0, 0], esperado, atol=1e-4)
+
+
+def test_predict_params_com_chaves_desliga_o_reverb():
+    from timbrepro.saidas import SAIDAS
+
+    s = {n: i for i, n in enumerate(SAIDAS)}
+
+    def fake(mels):
+        return np.zeros((len(mels), 11))
+
+    def saidas(mels):
+        out = np.full((len(mels), 12), 0.6)
+        out[:, s["reverb_on"]] = [0.2, 0.3, 0.9][: len(mels)]
+        return out
+
+    fake.saidas = saidas
+    w = np.random.default_rng(0).normal(0, 0.1, WIN)
+    params, chaves = predict_params(fake, {"mean": 0.0, "std": 1.0}, [w] * 3, detalhes=True)
+    assert params[PARAM_NAMES.index("reverb_mix")] == 0.0
+    assert params[PARAM_NAMES.index("delay_mix")] == pytest.approx(0.6)
+    assert chaves == {"delay_on": pytest.approx(0.6), "reverb_on": pytest.approx(0.3)}
+
+
+def test_separate_guitar_reaproveita_stem(tmp_path):
+    import soundfile as sf
+
+    from timbrepro.match import DEMUCS_MODEL, separate_guitar
+
+    stem = tmp_path / DEMUCS_MODEL / "musica" / "guitar.wav"
+    stem.parent.mkdir(parents=True)
+    sf.write(stem, np.zeros(SAMPLE_RATE), SAMPLE_RATE)
+    assert len(separate_guitar(tmp_path / "musica.mp3", tmp_path)) == SAMPLE_RATE

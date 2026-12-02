@@ -1,4 +1,4 @@
-"""Linha de comando: python -m timbrepro {render,live,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real}."""
+"""Linha de comando: python -m timbrepro {render,live,calibrate,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real,avalia-cp3}."""
 
 import argparse
 import sys
@@ -29,10 +29,33 @@ def cmd_render(args):
     print(f"{args.output}: {len(wet) / SAMPLE_RATE:.1f} s, pico {np.abs(wet).max():.2f}")
 
 
+def _ganho_entrada(args):
+    """--input-gain-db, ou o ganho gravado pelo último `calibrate`."""
+    from timbrepro.calibracao import ganho_salvo
+
+    return args.input_gain_db if args.input_gain_db is not None else ganho_salvo()
+
+
 def cmd_live(args):
     from timbrepro.live import run
 
-    run(args.preset, args.block, args.device, args.bypass)
+    run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args))
+
+
+def cmd_calibrate(args):
+    from timbrepro.calibracao import ARQUIVO, grava, salva, sugere_ganho
+
+    print(f"Toque por {args.seconds} s como vai tocar ao vivo (acordes e notas soltas)...")
+    audio = grava(args.device, args.seconds)
+    ganho, rms, pico = sugere_ganho(audio)
+    print(f"RMS ativo {rms:.1f} dBFS, pico {pico:.1f} dBFS → ganho sugerido {ganho:+.1f} dB")
+    if ganho > 30:
+        print("aviso: ganho muito alto; suba o ganho da interface e calibre de novo")
+    if pico > -1:
+        print("aviso: a entrada chegou perto de clipar; baixe o ganho da interface")
+    if not args.no_save:
+        salva(ganho, rms_ativo_db=round(rms, 2), pico_db=round(pico, 2))
+        print(f"gravado em {ARQUIVO}; o live usa este ganho quando --input-gain-db é omitido")
 
 
 def cmd_bench(args):
@@ -79,10 +102,13 @@ def cmd_dataset(args):
         from timbrepro.prepare import read_manifest
 
         start = time.perf_counter()
+        degradacao = {"ambiencia": args.ambience, "corte_graves": args.lowcut,
+                      "ruido": args.noise}
+        degradacao = {k: v for k, v in degradacao.items() if v > 0} or None
         meta = generate_partitions(read_manifest(args.manifest), Path(args.di_root),
                                    Path(args.out), args.count, args.eval_count, args.seed,
                                    args.workers, args.shard_size, args.musical_share,
-                                   args.save_audio, args.overwrite)
+                                   args.save_audio, args.overwrite, degradacao)
         total = sum(p["exemplos"] for p in meta["particoes"].values())
         elapsed = time.perf_counter() - start
         for particao, p in meta["particoes"].items():
@@ -124,17 +150,21 @@ def cmd_match(args):
     path = Path(args.input)
     audio = read_mono(path) if args.no_separate else separate_guitar(path, Path("data/separado"))
     model, stats = load_predictor(args.model)
-    params = predict_params(model, stats, pick_windows(audio))
+    params, chaves = predict_params(model, stats, pick_windows(audio), detalhes=True)
+    if not model.legado:  # o modelo não prevê o volume; vale o que o guitarrista pedir
+        params[PARAM_NAMES.index("drive_level")] = args.drive_level
     output = Path(args.output) if args.output else Path("presets") / f"{path.stem}.json"
     write_preset(params, output, path.stem)
     for name, value in zip(PARAM_NAMES, np.round(np.clip(params, 0, 1), 3)):
         filled = int(round(value * BAR_WIDTH))
         print(f"{name:<15} {'█' * filled}{'░' * (BAR_WIDTH - filled)} {value:.2f}")
+    for name, prob in chaves.items():
+        print(f"{name:<15} {'ligado' if prob >= 0.5 else 'desligado'} (probabilidade {prob:.2f})")
     print(f"preset gravado em {output}")
     if args.live:
         from timbrepro.live import run
 
-        run(output, args.block, args.device, False)
+        run(output, args.block, args.device, False, _ganho_entrada(args))
 
 
 def cmd_validate_real(args):
@@ -164,6 +194,20 @@ def cmd_evaluate(args):
     print(f"{'método':<10} {'mel_l1 (dB)':>12} {'mrstft':>10}")
     for method, m in result.items():
         print(f"{method:<10} {m['mel_l1']:>12.3f} {m['mrstft']:>10.3f}")
+
+
+def cmd_avalia_cp3(args):
+    from timbrepro.cp3 import avalia
+
+    r = avalia(args.model, args.out, args.model_cp2, args.mae, args.egfx, args.musicas,
+               not args.no_separate, args.di_escuta, args.data, args.limit)
+    print(f"gravado em {args.out}: " + ", ".join(k for k in r if k != "modelos"))
+    for musica, por_modelo in r.get("musicas", {}).items():
+        print(musica)
+        for nome, p in por_modelo.items():
+            v = p["params"]
+            print(f"  {nome}: drive {v['drive_gain']:.2f}, delay_mix {v['delay_mix']:.2f}, "
+                  f"reverb_mix {v['reverb_mix']:.2f} {p['chaves'] or ''}")
 
 
 def device_id(value):
@@ -196,7 +240,17 @@ def main():
     live.add_argument("--device", type=device_id,
                       help='número ou nome do dispositivo; "12,10" separa entrada e saída')
     live.add_argument("--bypass", action="store_true", help="passthrough, sem efeitos")
+    live.add_argument("--input-gain-db", type=float,
+                      help="ganho na entrada, antes da cadeia; padrão: o do último calibrate")
     live.set_defaults(func=cmd_live)
+
+    calib = commands.add_parser("calibrate",
+                                help="mede o nível da guitarra e sugere o ganho de entrada do live")
+    calib.add_argument("--device", type=device_id,
+                       help='número ou nome do dispositivo de entrada')
+    calib.add_argument("--seconds", type=float, default=10)
+    calib.add_argument("--no-save", action="store_true", help="só mostra, sem gravar o ganho")
+    calib.set_defaults(func=cmd_calibrate)
 
     bench = commands.add_parser("bench", help="mede o tempo por bloco, sem precisar de áudio")
     bench.add_argument("--preset", default=DEFAULT_PRESET)
@@ -236,6 +290,12 @@ def main():
                          help="apaga shards e stats existentes na pasta de saída")
     dataset.add_argument("--save-audio", type=int, default=0, metavar="N",
                          help="grava os N primeiros exemplos em wav, para ouvir")
+    dataset.add_argument("--ambience", type=float, default=0.0, metavar="P",
+                         help="probabilidade de somar uma sala curta ao treino, com --manifest")
+    dataset.add_argument("--lowcut", type=float, default=0.0, metavar="P",
+                         help="probabilidade de cortar graves como o Demucs, com --manifest")
+    dataset.add_argument("--noise", type=float, default=0.0, metavar="P",
+                         help="probabilidade de somar ruído fraco (resíduo da mix), com --manifest")
     dataset.set_defaults(func=cmd_dataset)
 
     latency = commands.add_parser("latency", help="mede a latência de ida e volta com um cabo de loopback")
@@ -266,6 +326,10 @@ def main():
     match.add_argument("--block", type=int, default=BLOCK_SIZE, help="amostras por bloco")
     match.add_argument("--device", type=device_id,
                        help='número ou nome do dispositivo; "12,10" separa entrada e saída')
+    match.add_argument("--drive-level", type=float, default=0.5,
+                       help="volume do overdrive no preset (o modelo não prevê o volume)")
+    match.add_argument("--input-gain-db", type=float,
+                       help="com --live: ganho na entrada; padrão: o do último calibrate")
     match.set_defaults(func=cmd_match)
 
     evaluate = commands.add_parser("evaluate", help="compara o som do preset previsto com as linhas de base")
@@ -282,6 +346,20 @@ def main():
     real.add_argument("--limit", type=int, help="usa só as N primeiras notas de cada pedal")
     real.add_argument("--out", help="grava o resultado em JSON")
     real.set_defaults(func=cmd_validate_real)
+
+    cp3 = commands.add_parser("avalia-cp3",
+                              help="junta erro, EGFxSet, músicas e escuta em results/cp3.json")
+    cp3.add_argument("--model", default="checkpoints/cnn.pt")
+    cp3.add_argument("--model-cp2", help="checkpoint do Checkpoint 2, para comparar")
+    cp3.add_argument("--mae", default="checkpoints/cnn_mae.json")
+    cp3.add_argument("--egfx", default="data/raw/egfxset")
+    cp3.add_argument("--limit", type=int, help="só as N primeiras notas de cada pedal")
+    cp3.add_argument("--musicas", help="pasta com as músicas reais")
+    cp3.add_argument("--no-separate", action="store_true", help="músicas já são a guitarra isolada")
+    cp3.add_argument("--di-escuta", help="DI tocado com cada preset para o teste de escuta")
+    cp3.add_argument("--data", help="dataset, para o preset médio no teste de escuta")
+    cp3.add_argument("--out", default="results/cp3.json")
+    cp3.set_defaults(func=cmd_avalia_cp3)
 
     args = parser.parse_args()
     args.func(args)

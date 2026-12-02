@@ -14,16 +14,24 @@ from timbrepro.audio import read_mono
 from timbrepro.dataset import CLIP_S, normalize_peak
 from timbrepro.features import log_mel
 from timbrepro.params import PARAM_NAMES, SAMPLE_RATE
+from timbrepro.saidas import CHAVES, IDX_CHAVES, para_params
 
 DEMUCS_MODEL = "htdemucs_6s"  # o único do Demucs que separa a guitarra
 
 
 def separate_guitar(path, work_dir):
-    """Roda o Demucs e devolve só o stem da guitarra, em mono."""
+    """Roda o Demucs e devolve só o stem da guitarra, em mono.
+
+    Se o stem já existe em `work_dir` (de uma execução anterior), reaproveita: o Demucs leva
+    minutos por música e o resultado não muda entre modelos.
+    """
     path, work_dir = Path(path), Path(work_dir)
+    stem = work_dir / DEMUCS_MODEL / path.stem / "guitar.wav"
+    if stem.exists():
+        return read_mono(stem)
     subprocess.run([sys.executable, "-m", "demucs", "-n", DEMUCS_MODEL, "--two-stems", "guitar",
                     "-o", str(work_dir), str(path)], check=True)
-    return read_mono(work_dir / DEMUCS_MODEL / path.stem / "guitar.wav")
+    return read_mono(stem)
 
 
 def pick_windows(audio, n=8, sr=SAMPLE_RATE):
@@ -40,15 +48,24 @@ def pick_windows(audio, n=8, sr=SAMPLE_RATE):
     return [windows[i] for i in best]
 
 
-def predict_params(model, stats, windows):
-    """Mediana por parâmetro das previsões do modelo nas janelas, em (11,).
+def predict_params(model, stats, windows, detalhes=False):
+    """Preset (11,) a partir das previsões do modelo nas janelas, pela mediana por saída.
 
     Cada janela leva o mesmo pico do treino: o mel é em dB absolutos, então o volume da música
-    deslocaria a entrada inteira.
+    deslocaria a entrada inteira. Num modelo com chaves liga/desliga (`model.saidas`), o mix do
+    delay e do reverb vira 0 quando a mediana da probabilidade de ligado fica abaixo de 0,5.
+    Com `detalhes`, devolve também {chave: probabilidade} (vazio num modelo do CP2).
     """
     mels = np.stack([log_mel(normalize_peak(w)) for w in windows])[:, None].astype(np.float32)
     mels = ((mels - stats["mean"]) / stats["std"]).astype(np.float32)
-    return np.median(np.asarray(model(mels), dtype=np.float64), axis=0)
+    saidas = getattr(model, "saidas", None)
+    if saidas is None:
+        params, probs = np.median(np.asarray(model(mels), dtype=np.float64), axis=0), {}
+    else:
+        mediana = np.median(np.asarray(saidas(mels), dtype=np.float64), axis=0)
+        params = para_params(mediana[None], gate=True)[0]
+        probs = {n: float(mediana[i]) for n, i in zip(CHAVES, IDX_CHAVES)}
+    return (params, probs) if detalhes else params
 
 
 def write_preset(params, path, name):

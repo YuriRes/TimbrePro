@@ -30,20 +30,25 @@ def make_callback(process, stats):
     return callback
 
 
-def run(preset, block_size, device=None, bypass=False):
-    """Abre o stream e aceita trocas de preset pelo terminal até receber Enter vazio."""
+def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0):
+    """Abre o stream e aceita trocas de preset pelo terminal até receber Enter vazio.
+
+    `input_gain_db` multiplica a entrada antes da cadeia (ver calibracao.py).
+    """
     # Importado aqui para o resto do pacote funcionar sem PortAudio.
     import sounddevice as sd
 
     chain = FxChain(load_preset(preset))
     stats = StreamStats()
-    process = (lambda x: x) if bypass else chain.process
+    ganho = 10 ** (input_gain_db / 20)
+    process = (lambda x: x * ganho) if bypass else (lambda x: chain.process(x * ganho))
 
     with sd.Stream(samplerate=SAMPLE_RATE, blocksize=block_size, device=device,
                    channels=(1, 2), dtype="float32", latency="low",
                    callback=make_callback(process, stats)) as stream:
         latency_ms = sum(stream.latency) * 1000
-        print(f"Rodando: bloco de {block_size} amostras, latência reportada {latency_ms:.1f} ms")
+        print(f"Rodando: bloco de {block_size} amostras, latência reportada {latency_ms:.1f} ms, "
+              f"ganho de entrada {input_gain_db:+.1f} dB")
         print("Digite o caminho de um preset para trocar, ou Enter para sair.")
         while path := input("preset> ").strip():
             try:

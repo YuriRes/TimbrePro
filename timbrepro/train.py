@@ -11,14 +11,15 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from timbrepro.model import _DEPENDENCIAS, TimbreCNN, make_resnet18, weighted_mse
-from timbrepro.params import PARAM_NAMES
+from timbrepro.model import make_net, perda
+from timbrepro.saidas import IDX_CHAVES, LIMIAR, SAIDAS, alvos, pesos
 
 MAX_SHIFT = 32  # quadros de deslocamento circular no tempo
 MAX_FREQ_MASK = 16  # bandas mel
 MAX_TIME_MASK = 24  # quadros
 SEED = 0
 EPS = 1e-8
+TESTES = ("test_in", "test_out", "test_degradado")
 
 
 def split_shards(paths):
@@ -32,7 +33,11 @@ def split_shards(paths):
 
 
 class ShardDataset(Dataset):
-    """Carrega todos os shards na memória (float16) e padroniza cada mel ao ser lido."""
+    """Carrega todos os shards na memória (float16) e padroniza cada mel ao ser lido.
+
+    Os shards guardam os 11 parâmetros usados no render; `params` aqui já são os 12 alvos da
+    rede (`saidas.alvos`). Por isso shards gerados no Checkpoint 2 continuam servindo.
+    """
 
     def __init__(self, paths, stats, augment: bool):
         mels, params = [], []
@@ -41,7 +46,7 @@ class ShardDataset(Dataset):
                 mels.append(d["mels"])
                 params.append(d["params"])
         self.mels = np.concatenate(mels)
-        self.params = np.concatenate(params).astype(np.float32)
+        self.params = alvos(np.concatenate(params))
         self.stats = stats
         self.augment = augment
         self.rng = np.random.default_rng(SEED)
@@ -71,19 +76,21 @@ class ShardDataset(Dataset):
 
 
 def mae_ponderado(pred, target):
-    """MAE por parâmetro; tempo/feedback do delay e tamanho do reverb pesam pelo mix do alvo.
+    """Erro por saída (12), com os pesos de `saidas.pesos`.
 
-    Com mix zero esses parâmetros não deixam marca no áudio, então não contam como erro.
+    Nos contínuos é o MAE: com o efeito desligado, mix, tempo, feedback e tamanho não deixam
+    marca no áudio e não contam. Nas chaves, a previsão passa pelo limiar de 0,5 antes, então o
+    valor é a taxa de erro (1 − acurácia) do liga/desliga.
     """
-    pred, target = np.asarray(pred, dtype=np.float64), np.asarray(target, dtype=np.float64)
-    peso = np.ones_like(target)
-    for mix, depende in _DEPENDENCIAS:
-        peso[:, depende] = target[:, mix:mix + 1]
+    pred, target = np.array(pred, dtype=np.float64), np.asarray(target, dtype=np.float64)
+    pred[:, IDX_CHAVES] = pred[:, IDX_CHAVES] >= LIMIAR
+    peso = pesos(target)
     return (peso * np.abs(pred - target)).sum(axis=0) / np.maximum(peso.sum(axis=0), EPS)
 
 
 def baseline_mae(train_params, test_params):
-    """MAE por parâmetro de `media` (média do treino) e `aleatorio` (uniforme, semente 0)."""
+    """Erro por saída de `media` (média do treino; nas chaves, a classe mais comum) e
+    `aleatorio` (uniforme, semente 0)."""
     test_params = np.asarray(test_params)
     media = mae_ponderado(np.mean(train_params, axis=0, keepdims=True), test_params)
     sorteio = np.random.default_rng(0).random(test_params.shape)
@@ -96,7 +103,7 @@ def _perda_media(net, loader, device):
     with torch.no_grad():
         for x, y in loader:
             x, y = x.to(device), y.to(device)
-            total += weighted_mse(net(x), y).item() * len(x)
+            total += perda(net(x), y).item() * len(x)
             n += len(x)
     return total / n
 
@@ -106,13 +113,14 @@ def _mae_teste(net, loader, device):
     previsoes, alvos = [], []
     with torch.no_grad():
         for x, y in loader:
-            previsoes.append(net(x.to(device)).cpu())
+            previsoes.append(torch.sigmoid(net(x.to(device))).cpu())
             alvos.append(y)
     return mae_ponderado(torch.cat(previsoes).numpy(), torch.cat(alvos).numpy())
 
 
 def is_partitioned(data_dir):
-    """Dataset gerado do manifesto: uma pasta por partição (train, val, test_in e, às vezes, test_out)."""
+    """Dataset gerado do manifesto: uma pasta por partição (train, val, test_in e, às vezes,
+    test_out e test_degradado)."""
     return all((Path(data_dir) / p).is_dir() for p in ("train", "val", "test_in"))
 
 
@@ -132,7 +140,7 @@ def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3, loader_wor
         stats = {"mean": float(s["mean"]), "std": float(s["std"])}
     if particionado:
         treino, val = _shards(data_dir / "train"), _shards(data_dir / "val")
-        testes = {nome: _shards(data_dir / nome) for nome in ("test_in", "test_out")
+        testes = {nome: _shards(data_dir / nome) for nome in TESTES
                   if (data_dir / nome).is_dir()}
     else:  # modo antigo: uma pasta só, dividida por shard
         treino, val, teste = split_shards(data_dir.glob("shard_*.npz"))
@@ -146,7 +154,7 @@ def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3, loader_wor
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"dispositivo: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device == "cuda" else ""))
     torch.manual_seed(SEED)
-    net = (TimbreCNN() if arch == "cnn" else make_resnet18()).to(device)
+    net = make_net(arch).to(device)
     opt = torch.optim.Adam(net.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
@@ -163,16 +171,17 @@ def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3, loader_wor
         for x, y in l_treino:
             x, y = x.to(device), y.to(device)
             opt.zero_grad()
-            weighted_mse(net(x), y).backward()
+            perda(net(x), y).backward()
             opt.step()
         sched.step()
-        perda = _perda_media(net, l_val, device)
-        print(f"época {epoca}/{epochs}: perda de validação {perda:.5f}")
-        if perda < melhor:
-            melhor = perda
+        perda_val = _perda_media(net, l_val, device)
+        print(f"época {epoca}/{epochs}: perda de validação {perda_val:.5f}")
+        if perda_val < melhor:
+            melhor = perda_val
             melhor_estado = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
             # grava a cada melhora: uma desconexão (Colab) não perde o treino todo
-            torch.save({"state_dict": melhor_estado, "stats": stats, "arch": arch},
+            torch.save({"state_dict": melhor_estado, "stats": stats, "arch": arch,
+                        "saidas": list(SAIDAS)},
                        out_dir / f"{arch}.pt")
 
     if melhor_estado is None:
@@ -183,7 +192,7 @@ def main(data_dir, out_dir, arch="cnn", epochs=30, batch=64, lr=1e-3, loader_wor
     def por_parametro(ds_teste):
         valores = {"modelo": _mae_teste(net, carrega(ds_teste, False), device),
                    **baseline_mae(ds_treino.params, ds_teste.params)}
-        return {k: {n: float(v) for n, v in zip(PARAM_NAMES, vals)} for k, vals in valores.items()}
+        return {k: {n: float(v) for n, v in zip(SAIDAS, vals)} for k, vals in valores.items()}
 
     mae = {nome: por_parametro(ds) for nome, ds in ds_testes.items()}
     if not particionado:  # mantém o formato antigo do json: {modelo, media, aleatorio}
