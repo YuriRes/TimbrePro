@@ -25,7 +25,10 @@ comparação (`predict.legado`).
 quando o efeito está ligado, e `delay_on`/`reverb_on` são taxa de erro (1 − acurácia). Os outros 8
 parâmetros contínuos são medidos como antes.
 
-## Roteiro (quinta, 03/12)
+## Roteiro (antecipado: tudo até quinta, 03/12)
+
+Hoje à noite (quarta): passos 0 a 4, com o 2 e o 3 em terminais separados e o 4 encadeado depois
+do 3 para rodar de madrugada. Quinta de manhã: passos 5 e 6. Quinta à tarde: passo 7 e relatório.
 
 ### 0. Guardar o modelo do CP2 (antes de tudo)
 
@@ -83,6 +86,7 @@ aplica o teste de escuta não deve abri-la antes.
 ### 6. Guitarra real (tarde)
 
 ```powershell
+$env:SD_ENABLE_ASIO = "1"                                # o ASIO fica desligado por padrão
 python -m sounddevice                                    # achar o número da interface ASIO
 python -m timbrepro calibrate --device <entrada>         # grava data/calibracao.json
 python -m timbrepro live --preset results/cp3/presets/cp3/<música>.json --device <entrada>,<saída>
@@ -91,13 +95,14 @@ python -m timbrepro latency --device <entrada>,<saída> --block 128 --repeats 10
 python -m timbrepro bench --block 128
 ```
 
-Anote: ganho sugerido pelo `calibrate`, latência média e pior em 128 e 256 amostras, xruns em 5 min
+Anote na aba Latência da planilha do projeto: ganho sugerido pelo `calibrate`, latência média e pior em 128 e 256 amostras, xruns em 5 min
 de `live`.
 
 ### 7. Teste de escuta (noite)
 
 Para cada música: tocar o trecho original e depois A, B e C; cada ouvinte dá uma nota de 1 a 5 para
-"quão parecido com a guitarra da música". Pelo menos 3 ouvintes.
+"quão parecido com a guitarra da música". Pelo menos 3 ouvintes. As notas vão na aba Escuta da
+planilha do projeto; a coluna Preset só é preenchida no fim, com a `chave.json`.
 
 ### O que devolver
 

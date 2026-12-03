@@ -11,7 +11,7 @@ O sistema tem duas partes independentes, e só a primeira precisa ser rápida:
 - **Motor DSP em tempo real:** uma cadeia própria de 4 efeitos (overdrive, EQ, delay, reverb)
   processando o áudio da guitarra em blocos, com meta de latência abaixo de 15 ms.
 - **Módulo de IA offline:** uma CNN que olha o espectrograma mel de um trecho de guitarra e prevê
-  os 11 parâmetros da cadeia. A IA só escreve um preset JSON; o som ao vivo continua todo no motor
+  os parâmetros da cadeia (10 contínuos e se o delay e o reverb estão ligados). A IA só escreve um preset JSON; o som ao vivo continua todo no motor
   DSP.
 
 ```text
@@ -27,8 +27,10 @@ exatamente os efeitos que vão tocar.
 
 ### A cadeia de efeitos
 
-A ordem é a de uma pedaleira típica. Os 11 parâmetros, normalizados de 0 a 1, são o vetor que a
-IA prevê ([params.py](timbrepro/params.py)).
+A ordem é a de uma pedaleira típica. Os 11 parâmetros, normalizados de 0 a 1, formam o preset
+([params.py](timbrepro/params.py)). Desde o Checkpoint 3 a rede prevê 12 saídas
+([saidas.py](timbrepro/saidas.py)): os 10 parâmetros sem o `drive_level` (o volume não aparece no
+espectrograma normalizado; no preset ele fica em 0,5) e as chaves `delay_on` e `reverb_on`.
 
 | Ordem | Efeito | Técnica | Parâmetros |
 | ----- | ------ | ------- | ---------- |
@@ -42,33 +44,34 @@ ficam fora, e o objetivo é a melhor aproximação possível com os nossos efeit
 
 ## O que está pronto
 
-Todo o código do fluxo ponta a ponta existe e está testado (80 testes automatizados).
+Todo o fluxo ponta a ponta existe e está testado (138 testes automatizados).
 
-- [x] **Motor DSP:** os 4 efeitos processando em blocos, troca de parâmetros sem clique, presets
-      JSON trocados com o áudio rodando, render offline e stream ao vivo usando a mesma cadeia
-- [x] **Geração do dataset:** corta os DIs em trechos, sorteia parâmetros, renderiza e grava
-      espectrogramas mel em shards `.npz`, em paralelo e de forma reprodutível
-- [x] **Modelos:** CNN de 5 blocos e ResNet-18 como comparação, com perda que ignora o tempo do
-      delay e o tamanho do reverb quando o efeito está desligado
-- [x] **Treino:** divisão 80/10/10, aumento de dados, comparação com duas linhas de base (preset
-      médio e preset aleatório) e notebook para treinar no Google Colab
+- [x] **Motor DSP:** os 4 efeitos em blocos, troca de parâmetros sem clique, presets JSON trocados
+      com o áudio rodando, render offline e stream ao vivo usando a mesma cadeia
+- [x] **Dataset com DI real** (Checkpoint 2): Guitar-TECHS e IDMT-SMT-Guitar, normalizados a
+      −20 dBFS de RMS ativo, divididos por grupo em `train`, `val`, `test_in` e `test_out`
+      (guitarras que o treino não vê)
+- [x] **Modelos:** CNN de 5 blocos e ResNet-18, com chaves liga/desliga para delay e reverb
+- [x] **Degradação do treino** (Checkpoint 3): sala curta, corte de graves e ruído fraco, para a
+      rede não confundir a ambiência da gravação e o stem do Demucs com os nossos efeitos
+- [x] **Validação com pedais reais** do EGFxSet (`validate-real`)
 - [x] **`match`:** da música ao preset, com separação da guitarra pelo Demucs
-- [x] **Avaliação pelo som:** renderiza o preset previsto e compara com o som de referência
+- [x] **Calibração da entrada ao vivo** (`calibrate`) e ganho de entrada no `live`
+- [x] **Avaliação do checkpoint em um comando** (`avalia-cp3`), com resultados em `results/`
 - [x] **Medição de latência** por loopback (cabo da saída na entrada)
 
 ## O que falta
 
-O código está pronto, mas ainda não foi alimentado com material real:
-
-- [ ] **Gravar os DIs:** de 10 a 30 minutos de guitarra limpa e variada. Sem eles, o dataset sai
-      de um riff sintético, que só serve para testar o fluxo.
-- [ ] **Gerar o dataset completo** (20.000 exemplos, cerca de 3 horas num notebook com 4 núcleos)
-- [ ] **Treinar com o dataset real** e anotar o erro por parâmetro contra as linhas de base
-- [ ] **Rodar o `match` em músicas reais** e tocar com o preset ao vivo
-- [ ] **Medir a latência de ponta a ponta** com uma interface de áudio ASIO e chegar a menos de 15 ms
-- [ ] **Teste de escuta** comparando preset previsto, preset médio e a música original
+- [ ] Latência de ponta a ponta com interface ASIO abaixo de 15 ms (medição do Checkpoint 3)
+- [ ] Teste de escuta maior, com mais músicas e ouvintes
+- [ ] Degradar o treino com stems reais do Demucs, no lugar da aproximação sintética
+- [ ] Um modelo simples de amplificador na cadeia
 - [ ] (Opcional) Refinamento do preset previsto por busca, comparando o som renderizado com a
       referência
+
+Os dados (`data/`), os modelos (`checkpoints/`) e os áudios de avaliação ficam fora do GitHub, por
+tamanho e licença. O estado do projeto e o passo a passo para continuar em outro computador estão
+em [docs/superpowers/](docs/superpowers/).
 
 ## Como executar
 
@@ -97,22 +100,27 @@ python -m timbrepro match data/teste.wav --no-separate --model checkpoints/teste
 
 ### Fluxo completo
 
+Com o DI das fontes públicas já baixado e extraído (veja
+[o plano do dataset](docs/superpowers/plans/2026-11-26-dataset-final.md)):
+
 ```powershell
-# 1. Coloque os DIs (wav ou flac, de preferência 48 kHz) em data/di/ e gere um piloto para ouvir.
-python -m timbrepro dataset --di-dir data/di --out data/piloto --count 300 --shard-size 100 --save-audio 5 --overwrite
+# 1. DI normalizado e manifesto, uma vez por fonte; depois a divisão em partições.
+python -m timbrepro prepare --source guitar-techs --raw data/raw/guitar-techs
+python -m timbrepro prepare --source idmt --raw data/raw/idmt
+python -m timbrepro split
 
-# 2. Gere o dataset completo (vai para data/dataset/).
-python -m timbrepro dataset --di-dir data/di --count 20000 --workers 4
+# 2. Dataset com degradação no treino (cerca de 1 h com 4 workers).
+python -m timbrepro dataset --manifest data/manifest.csv --out data/dataset --count 16000 --eval-count 2000 --workers 4 --ambience 0.3 --lowcut 0.3 --noise 0.2
 
-# 3. Treine. No CPU leva horas; o Colab com GPU é bem mais rápido (veja abaixo).
-python -m timbrepro train --data data/dataset --out checkpoints
+# 3. Treino. Com GPU NVIDIA, instale o PyTorch com CUDA (pytorch.org) antes.
+python -m timbrepro train --data data/dataset --out checkpoints --loader-workers 2
 
-# 4. Confira a qualidade: o "previsto" precisa ficar abaixo de "media" e "aleatorio".
-python -m timbrepro evaluate --di-dir data/di
-
-# 5. Da música ao preset (grava presets/<nome da música>.json).
+# 4. Da música ao preset (grava presets/<nome da música>.json).
 python -m timbrepro match musica.wav
 python -m timbrepro match guitarra.wav --no-separate   # áudio já isolado, sem Demucs
+
+# 5. Avaliação completa: erro, pedais reais do EGFxSet, músicas e áudios do teste de escuta.
+python -m timbrepro avalia-cp3 --model checkpoints/cnn.pt --musicas data/musicas --di-escuta <um DI> --data data/dataset
 ```
 
 Opções úteis do `dataset`: `--overwrite` apaga shards antigos da pasta (sem ele, a pasta ocupada
@@ -126,10 +134,13 @@ copie-o para a pasta `checkpoints/` do projeto.
 
 ### Tocar ao vivo
 
-A guitarra vai na **entrada 1** da interface de áudio.
+A guitarra vai na **entrada 1** da interface de áudio. Calibre uma vez por montagem: o `calibrate`
+grava 10 s tocando e guarda em `data/calibracao.json` o ganho que leva a guitarra ao nível do DI do
+treino; o `live` usa esse ganho sozinho.
 
 ```powershell
 python -m sounddevice                                          # lista os dispositivos
+python -m timbrepro calibrate --device 12                      # ganho de entrada
 python -m timbrepro live --preset presets/crunch.json --device 12,10   # entrada,saída
 python -m timbrepro live --device 12,10 --bypass               # passthrough, sem efeitos
 python -m timbrepro match musica.wav --live --device 12,10     # prevê o preset e já toca
@@ -160,11 +171,17 @@ timbrepro/
   audio.py      leitura de áudio em mono a 48 kHz
   features.py   espectrograma mel em numpy
   dataset.py    geração do dataset
-  model.py      CNN, ResNet-18, perda ponderada e carregamento do checkpoint
+  saidas.py     o que a rede prevê (12 saídas) e a conversão para preset
+  model.py      CNN, ResNet-18, perda e carregamento do checkpoint (também os do CP2)
   train.py      treino e linhas de base
   match.py      da música ao preset
   evaluate.py   avaliação pelo som
   latency.py    medição de latência por loopback
+  calibracao.py ganho de entrada ao vivo
+  prepare.py    DI das fontes públicas e manifesto
+  splits.py     divisão em partições
+  validate_real.py  validação com os pedais do EGFxSet
+  cp3.py        avaliação do checkpoint em um comando
   __main__.py   linha de comando
 notebooks/      treino no Google Colab
 presets/        presets JSON
