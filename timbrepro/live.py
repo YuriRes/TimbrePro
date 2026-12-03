@@ -30,7 +30,7 @@ def make_callback(process, stats):
     return callback
 
 
-def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0):
+def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAMPLE_RATE):
     """Abre o stream e aceita trocas de preset pelo terminal até receber Enter vazio.
 
     `input_gain_db` multiplica a entrada antes da cadeia (ver calibracao.py).
@@ -38,16 +38,16 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0):
     # Importado aqui para o resto do pacote funcionar sem PortAudio.
     import sounddevice as sd
 
-    chain = FxChain(load_preset(preset))
+    chain = FxChain(load_preset(preset), sr)
     stats = StreamStats()
     ganho = 10 ** (input_gain_db / 20)
     process = (lambda x: x * ganho) if bypass else (lambda x: chain.process(x * ganho))
 
-    with sd.Stream(samplerate=SAMPLE_RATE, blocksize=block_size, device=device,
+    with sd.Stream(samplerate=sr, blocksize=block_size, device=device,
                    channels=(1, 2), dtype="float32", latency="low",
                    callback=make_callback(process, stats)) as stream:
         latency_ms = sum(stream.latency) * 1000
-        print(f"Rodando: bloco de {block_size} amostras, latência reportada {latency_ms:.1f} ms, "
+        print(f"Rodando: {sr} Hz, bloco de {block_size} amostras, latência reportada {latency_ms:.1f} ms, "
               f"ganho de entrada {input_gain_db:+.1f} dB")
         print("Digite o caminho de um preset para trocar, ou Enter para sair.")
         while path := input("preset> ").strip():
@@ -56,6 +56,6 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0):
             except (OSError, ValueError, KeyError) as error:
                 print(f"Preset não carregado: {error}")
 
-    budget_ms = block_size / SAMPLE_RATE * 1000
+    budget_ms = block_size / sr * 1000
     print(f"{stats.blocks} blocos, {stats.xruns} xruns, "
           f"pior bloco {stats.worst_s * 1000:.2f} ms (limite {budget_ms:.2f} ms)")

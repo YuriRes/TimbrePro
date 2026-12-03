@@ -40,7 +40,7 @@ def _ganho_entrada(args):
 def cmd_live(args):
     from timbrepro.live import run
 
-    run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args))
+    run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args), args.samplerate)
 
 
 def cmd_calibrate(args):
@@ -134,8 +134,8 @@ def cmd_dataset(args):
 def cmd_latency(args):
     from timbrepro.latency import measure
 
-    delays = measure(args.device, args.block, args.repeats)
-    print(f"{len(delays)} medições com bloco de {args.block} amostras")
+    delays = measure(args.device, args.block, args.repeats, args.samplerate)
+    print(f"{len(delays)} medições com bloco de {args.block} amostras a {args.samplerate} Hz")
     print(f"média {np.mean(delays):.1f} ms, pior {np.max(delays):.1f} ms")
 
 
@@ -253,6 +253,8 @@ def main():
     live.add_argument("--device", type=device_id,
                       help='número ou nome do dispositivo; "12,10" separa entrada e saída')
     live.add_argument("--bypass", action="store_true", help="passthrough, sem efeitos")
+    live.add_argument("--samplerate", type=int, default=SAMPLE_RATE,
+                      help="taxa do stream; 44100 para a WASAPI exclusiva de interfaces presas em 44,1 kHz")
     live.add_argument("--input-gain-db", type=float,
                       help="ganho na entrada, antes da cadeia; padrão: o do último calibrate")
     live.set_defaults(func=cmd_live)
@@ -322,6 +324,7 @@ def main():
     latency.add_argument("--device", type=device_id,
                          help='número ou nome do dispositivo; "12,10" separa entrada e saída')
     latency.add_argument("--repeats", type=int, default=5)
+    latency.add_argument("--samplerate", type=int, default=SAMPLE_RATE)
     latency.set_defaults(func=cmd_latency)
 
     train = commands.add_parser("train", help="treina a rede e mede o MAE contra as linhas de base")
@@ -393,12 +396,15 @@ def main():
     onda.set_defaults(func=cmd_avalia_onda)
 
     args = parser.parse_args()
-    if os.environ.get("TIMBREPRO_WASAPI") == "1":
-        # Interface sem driver ASIO: WASAPI compartilhado com conversão de taxa do Windows, para
-        # abrir a 48 kHz mesmo com a saída do dispositivo travada em 44,1 kHz.
+    modo = os.environ.get("TIMBREPRO_WASAPI")
+    if modo in ("1", "exclusivo"):
+        # Interface sem driver ASIO. "1": WASAPI compartilhado com conversão de taxa do Windows
+        # (abre a 48 kHz com a saída presa em 44,1 kHz). "exclusivo": WASAPI exclusivo, sem o
+        # mixer do Windows e com menos atraso, mas na taxa do dispositivo (--samplerate 44100).
         import sounddevice as sd
 
-        sd.default.extra_settings = sd.WasapiSettings(auto_convert=True)
+        sd.default.extra_settings = (sd.WasapiSettings(exclusive=True) if modo == "exclusivo"
+                                     else sd.WasapiSettings(auto_convert=True))
     args.func(args)
 
 

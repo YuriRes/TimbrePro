@@ -28,14 +28,14 @@ def estimate_delay(sent: np.ndarray, received: np.ndarray, sr: int = SAMPLE_RATE
     return lag / sr * 1000
 
 
-def measure(device, block_size: int, repeats: int = 5) -> list[float]:
+def measure(device, block_size: int, repeats: int = 5, sr: int = SAMPLE_RATE) -> list[float]:
     """Toca o clique `repeats` vezes e devolve os atrasos medidos, em ms."""
     import sounddevice as sd
 
-    click = make_click()
+    click = make_click(sr)
     delays = []
     for _ in range(repeats):
-        recorded = sd.playrec(click, samplerate=SAMPLE_RATE, channels=1, device=device,
+        recorded = sd.playrec(click, samplerate=sr, channels=1, device=device,
                               blocksize=block_size, latency="low", blocking=True)
-        delays.append(estimate_delay(click, recorded[:, 0]))
+        delays.append(estimate_delay(click, recorded[:, 0], sr))
     return delays
