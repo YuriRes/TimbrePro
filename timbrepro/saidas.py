@@ -75,3 +75,19 @@ def para_params(saidas, gate=True, drive_level=DRIVE_LEVEL_PADRAO):
         mix = params[:, _P[nome]]
         params[:, _P[nome]] = np.where(prob >= LIMIAR, mix, 0.0) if gate else mix * prob
     return params
+
+
+# Pós-processamento, não é melhora do modelo: no CP3 a rede acerta o tempo do delay, mas põe o mix
+# entre 0,62 e 0,80 em todas as músicas. Nesse ponto da mistura linear, o eco chega até 12 dB acima
+# da nota e o ouvido toma o eco como o ataque. A escala abaixo leva mix 0,80 a 0,28 e feedback
+# 0,61 a 0,31, perto do preset que soou bem ao vivo (0,25 e 0,30). Tempo e chave não mudam.
+DELAY_MIX_MAX = 0.35
+DELAY_FEEDBACK_MAX = 0.5
+
+
+def limita_delay(params, mix_max=DELAY_MIX_MAX, feedback_max=DELAY_FEEDBACK_MAX):
+    """Presets (N, 11) ou (11,) → cópia com delay_mix e delay_feedback reescalados para [0, max]."""
+    params = np.array(params, dtype=np.float64)
+    params[..., _P["delay_mix"]] *= mix_max
+    params[..., _P["delay_feedback"]] *= feedback_max
+    return params
