@@ -26,7 +26,11 @@ DIS = ["data/di/idmt/idmt_d4_careersg_fast_classical_1_80BPM.flac",
 
 def main():
     modelos, maes = {}, {}
+    saida = Path("results/cp3_comparacao.json")
     for arg in sys.argv[1:]:
+        if arg.startswith("--out="):
+            saida = Path(arg[6:])
+            continue
         nome, resto = arg.split("=", 1)
         ck, _, mae = resto.partition(";")
         modelos[nome] = load_predictor(ck)
@@ -56,14 +60,16 @@ def main():
     mus = avalia_musicas(modelos, "data/musicas", DIS, extras, 5)
     for n in list(modelos) + ["seco", "medio"]:
         r[n]["musicas_ltas"] = float(np.mean([mus[m][n]["ltas_db"] for m in mus]))
+        if "ltas_matcheq_db" in next(iter(mus.values()))[n]:
+            r[n]["musicas_ltas_matcheq"] = float(np.mean([mus[m][n]["ltas_matcheq_db"] for m in mus]))
     for caminho in musicas("data/musicas"):
         janelas = pick_windows(separate_guitar(caminho, Path("data/separado")))
         for n, (p, s) in modelos.items():
             _, ch = predict_params(p, s, janelas, detalhes=True)
             if ch:
                 r[n].setdefault("chaves_musicas", {})[caminho.stem] = {k: round(v, 3) for k, v in ch.items()}
-    Path("results").mkdir(exist_ok=True)
-    Path("results/cp3_comparacao.json").write_text(json.dumps(r, indent=2, ensure_ascii=False),
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    saida.write_text(json.dumps(r, indent=2, ensure_ascii=False),
                                                    encoding="utf-8")
     print(json.dumps(r, indent=1, ensure_ascii=False))
 
