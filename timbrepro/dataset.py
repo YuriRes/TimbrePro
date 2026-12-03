@@ -114,8 +114,74 @@ def ruido(x, rng):
     return x + rosa * alvo / max(np.sqrt(np.mean(rosa ** 2)), 1e-12)
 
 
+# Do diagnóstico das chaves (03/12): DI com drive + caixa de amp + compressão já leva o
+# delay_on de 0,04 a 0,73; a rede confunde o sustain e o filtro da caixa com eco. A música real
+# sempre tem caixa e compressão, e o stem do Demucs traz resíduo da bateria.
+CAIXA_HP_HZ = (70.0, 140.0)
+CAIXA_LP_HZ = (3000.0, 7000.0)
+COMP_LIMIAR_DB = (-30.0, -12.0)  # em relação ao pico
+COMP_RAZAO = (3.0, 12.0)
+RESIDUO_DB = (-30.0, -14.0)  # energia da bateria fantasma em relação à guitarra
+
+
+def caixa(x, rng, sr=SAMPLE_RATE):
+    """Caixa de amp aproximada: passa-altas, passa-baixas íngreme e 1 a 3 ressonâncias."""
+    x = sosfilt(butter(2, rng.uniform(*CAIXA_HP_HZ), "highpass", fs=sr, output="sos"), x)
+    ordem = int(rng.choice([4, 6, 8]))
+    x = sosfilt(butter(ordem, rng.uniform(*CAIXA_LP_HZ), "lowpass", fs=sr, output="sos"), x)
+    for _ in range(int(rng.integers(1, 4))):
+        fc = np.exp(rng.uniform(np.log(300), np.log(4000)))
+        banda = sosfilt(butter(2, [fc / 1.25, fc * 1.25], "bandpass", fs=sr, output="sos"), x)
+        x = x + rng.uniform(-0.5, 1.0) * banda
+    return x
+
+
+def compressao(x, rng, sr=SAMPLE_RATE):
+    """Compressor de envelope (ataque ~5 ms, soltura ~80 ms): o sustain da mixagem."""
+    env = np.abs(x)
+    ataque = sosfilt(butter(1, 30, "lowpass", fs=sr, output="sos"), env)
+    soltura = sosfilt(butter(1, 2, "lowpass", fs=sr, output="sos"), env)
+    env = np.maximum(ataque, soltura)
+    limiar = env.max() * 10 ** (rng.uniform(*COMP_LIMIAR_DB) / 20)
+    razao = rng.uniform(*COMP_RAZAO)
+    acima = np.maximum(env, 1e-12) > limiar
+    ganho = np.ones_like(x)
+    ganho[acima] = (limiar * (env[acima] / limiar) ** (1 / razao)) / env[acima]
+    return x * ganho
+
+
+def residuo(x, rng, sr=SAMPLE_RATE):
+    """Bateria fantasma fraca: bumbo, caixa e chimbal num andamento qualquer, como o vazamento do Demucs."""
+    n = len(x)
+    bpm = rng.uniform(70, 160)
+    passo = int(60 / bpm / 2 * sr)  # colcheias
+    som = np.zeros(n)
+    t = np.arange(int(0.25 * sr)) / sr
+    bumbo = np.sin(2 * np.pi * (50 + 80 * np.exp(-t * 30)) * t) * np.exp(-t * 18)
+    caixa_ = rng.normal(0, 1, len(t)) * np.exp(-t * 25)
+    caixa_ = sosfilt(butter(2, [200, 6000], "bandpass", fs=sr, output="sos"), caixa_)
+    chimbal = sosfilt(butter(4, 7000, "highpass", fs=sr, output="sos"),
+                      rng.normal(0, 1, len(t))) * np.exp(-t * 60)
+    inicio = int(rng.integers(passo))
+    for k, pos in enumerate(range(inicio, n, passo)):
+        fim = min(n, pos + len(t))
+        som[pos:fim] += 0.4 * chimbal[: fim - pos]
+        if k % 4 == 0:
+            som[pos:fim] += bumbo[: fim - pos]
+        elif k % 4 == 2:
+            som[pos:fim] += 0.7 * caixa_[: fim - pos]
+    alvo = np.sqrt(np.mean(x ** 2)) * 10 ** (rng.uniform(*RESIDUO_DB) / 20)
+    return x + som * alvo / max(np.sqrt(np.mean(som ** 2)), 1e-12)
+
+
 def degrada(x, rng, probs, sr=SAMPLE_RATE):
     """Aplica cada degradação com a probabilidade dada em `probs` ({nome: prob})."""
+    if rng.random() < probs.get("caixa", 0):
+        x = caixa(x, rng, sr)
+    if rng.random() < probs.get("compressao", 0):
+        x = compressao(x, rng, sr)
+    if rng.random() < probs.get("residuo", 0):
+        x = residuo(x, rng, sr)
     if rng.random() < probs.get("ambiencia", 0):
         x = ambiencia(x, rng, sr)
     if rng.random() < probs.get("corte_graves", 0):

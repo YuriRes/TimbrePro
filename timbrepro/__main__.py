@@ -103,7 +103,8 @@ def cmd_dataset(args):
 
         start = time.perf_counter()
         degradacao = {"ambiencia": args.ambience, "corte_graves": args.lowcut,
-                      "ruido": args.noise}
+                      "ruido": args.noise, "caixa": args.cab, "compressao": args.comp,
+                      "residuo": args.drums}
         degradacao = {k: v for k, v in degradacao.items() if v > 0} or None
         meta = generate_partitions(read_manifest(args.manifest), Path(args.di_root),
                                    Path(args.out), args.count, args.eval_count, args.seed,
@@ -210,6 +211,17 @@ def cmd_avalia_cp3(args):
                   f"reverb_mix {v['reverb_mix']:.2f} {p['chaves'] or ''}")
 
 
+def cmd_avalia_onda(args):
+    import json
+
+    from timbrepro.onda import avalia_onda
+
+    modelos = dict(m.split("=", 1) for m in args.model)
+    r = avalia_onda(modelos, args.out, args.egfx, args.musicas, args.di or (), args.data,
+                    args.por_pedal, args.workers)
+    print(json.dumps({k: v for k, v in r.items() if k in ("egfxset", "musicas")}, indent=1))
+
+
 def device_id(value):
     """Número ou nome do dispositivo; "12,10" separa entrada e saída."""
     ids = [int(v) if v.isdigit() else v for v in value.split(",")]
@@ -296,6 +308,12 @@ def main():
                          help="probabilidade de cortar graves como o Demucs, com --manifest")
     dataset.add_argument("--noise", type=float, default=0.0, metavar="P",
                          help="probabilidade de somar ruído fraco (resíduo da mix), com --manifest")
+    dataset.add_argument("--cab", type=float, default=0.0, metavar="P",
+                         help="probabilidade de passar por uma caixa de amp aproximada")
+    dataset.add_argument("--comp", type=float, default=0.0, metavar="P",
+                         help="probabilidade de comprimir (sustain de mixagem)")
+    dataset.add_argument("--drums", type=float, default=0.0, metavar="P",
+                         help="probabilidade de somar bateria fantasma fraca (vazamento do Demucs)")
     dataset.set_defaults(func=cmd_dataset)
 
     latency = commands.add_parser("latency", help="mede a latência de ida e volta com um cabo de loopback")
@@ -360,6 +378,18 @@ def main():
     cp3.add_argument("--data", help="dataset, para o preset médio no teste de escuta")
     cp3.add_argument("--out", default="results/cp3.json")
     cp3.set_defaults(func=cmd_avalia_cp3)
+
+    onda = commands.add_parser("avalia-onda",
+                               help="toca o preset previsto e compara o som com o original")
+    onda.add_argument("--model", action="append", required=True, help="nome=checkpoint (repetível)")
+    onda.add_argument("--egfx", help="pasta do EGFxSet extraído")
+    onda.add_argument("--por-pedal", type=int, default=60, help="notas sorteadas por pedal")
+    onda.add_argument("--musicas", help="pasta com as músicas (stems do Demucs em data/separado)")
+    onda.add_argument("--di", action="append", help="DI tocado com o preset de cada música (repetível)")
+    onda.add_argument("--data", help="dataset, para a linha de base do preset médio")
+    onda.add_argument("--workers", type=int, default=8)
+    onda.add_argument("--out", default="results/cp3_onda.json")
+    onda.set_defaults(func=cmd_avalia_onda)
 
     args = parser.parse_args()
     args.func(args)
