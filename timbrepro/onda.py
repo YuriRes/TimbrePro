@@ -6,6 +6,8 @@ som que sai da cadeia com o preset previsto se parece com o som de verdade.
 - EGFxSet: cada nota existe limpa e com um pedal real. A rede prevê o preset a partir da nota
   com pedal, a nota limpa passa pela cadeia com esse preset e o resultado é comparado com a
   nota com pedal (a mesma execução, então dá para comparar quadro a quadro).
+- Músicas (com match EQ): uma curva larga (~1 oitava) leva o DI seco ao stem e entra igual em
+  todos os presets, no lugar do amp e da caixa que não conhecemos (`ltas_matcheq_db`).
 - Músicas: não há DI da mesma execução. Um DI do test_out passa pela cadeia com o preset da
   música e comparamos só o timbre médio (espectro médio de longo prazo e centroide) com o stem
   de guitarra do Demucs, que não depende das notas tocadas.
@@ -72,6 +74,28 @@ def centroide(x):
 
 def dist_ltas(saida, alvo):
     return float(np.mean(np.abs(ltas(saida) - ltas(alvo))))
+
+
+SUAVIZA_BANDAS = 9  # ~1 oitava em 64 bandas mel: só a "cor" larga do amp e da caixa
+
+
+def suaviza(curva, n=SUAVIZA_BANDAS):
+    pad = np.pad(curva, n // 2, mode="edge")
+    return np.convolve(pad, np.ones(n) / n, mode="valid")
+
+
+def match_eq(seco, alvo):
+    """Curva de correção (dB por banda mel) que leva o DI seco ao alvo, suavizada em ~1 oitava.
+
+    É o substituto do amp e da caixa desconhecidos da gravação: a mesma curva entra em todos os
+    presets da música, então o que sobra de diferença é o que o preset faz além da cor larga.
+    """
+    return suaviza(ltas(alvo) - ltas(seco))
+
+
+def dist_ltas_eq(saida, alvo, correcao):
+    d = ltas(saida) + correcao
+    return float(np.mean(np.abs((d - d.mean()) - ltas(alvo))))
 
 
 def atraso(limpo, pedal, n=SAMPLE_RATE // 2):
@@ -148,13 +172,16 @@ def _musica(tarefa):
     secos = [normalize_level(read_mono(d)[:20 * SAMPLE_RATE])[0] for d in dis]
     c_alvo = centroide(alvo)
     linha = {}
+    correcoes = [match_eq(toca(None, seco), alvo) for seco in secos]
     for nome, params in presets.items():
-        ds, cs = [], []
-        for seco in secos:
+        ds, cs, eqs = [], [], []
+        for seco, corr in zip(secos, correcoes):
             som = toca(params, seco, cauda_s=1.0)
             ds.append(dist_ltas(som, alvo))
             cs.append(abs(np.log2(centroide(som) / c_alvo)))
-        linha[nome] = {"ltas_db": float(np.mean(ds)), "centroide_oitavas": float(np.mean(cs))}
+            eqs.append(dist_ltas_eq(som, alvo, corr))
+        linha[nome] = {"ltas_db": float(np.mean(ds)), "centroide_oitavas": float(np.mean(cs)),
+                       "ltas_matcheq_db": float(np.mean(eqs))}
     return linha
 
 
