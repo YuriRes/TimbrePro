@@ -1,6 +1,7 @@
 """Linha de comando: python -m timbrepro {render,live,calibrate,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real,avalia-cp3}."""
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -392,6 +393,12 @@ def main():
     onda.set_defaults(func=cmd_avalia_onda)
 
     args = parser.parse_args()
+    if os.environ.get("TIMBREPRO_WASAPI") == "1":
+        # Interface sem driver ASIO: WASAPI compartilhado com conversão de taxa do Windows, para
+        # abrir a 48 kHz mesmo com a saída do dispositivo travada em 44,1 kHz.
+        import sounddevice as sd
+
+        sd.default.extra_settings = sd.WasapiSettings(auto_convert=True)
     args.func(args)
 
 

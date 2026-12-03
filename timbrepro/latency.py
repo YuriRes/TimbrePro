@@ -36,6 +36,6 @@ def measure(device, block_size: int, repeats: int = 5) -> list[float]:
     delays = []
     for _ in range(repeats):
         recorded = sd.playrec(click, samplerate=SAMPLE_RATE, channels=1, device=device,
-                              blocksize=block_size, blocking=True)
+                              blocksize=block_size, latency="low", blocking=True)
         delays.append(estimate_delay(click, recorded[:, 0]))
     return delays
