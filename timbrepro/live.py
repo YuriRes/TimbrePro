@@ -159,7 +159,6 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
             print(f"gravação (incompleta) salva em {tocar_junto.pasta}")
     if grava and not junto and blocos_in:
         import soundfile as sf
-        from pathlib import Path
         pasta = Path(grava)
         pasta.mkdir(parents=True, exist_ok=True)
         sf.write(pasta / "entrada.wav", np.concatenate(blocos_in), sr, subtype="FLOAT")

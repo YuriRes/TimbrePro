@@ -1,345 +1,236 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TimbrePro · Painel do CP3</title>
+<title>TimbrePro</title>
 <style>
-  /* Mesmo visual do painel do CP2 (scripts/painel): fundo quente, pedais escuros como gabinetes de metal, azul como LED.
-     Uma página só: com o servidor local (python -m timbrepro painel) tem live e música nova; publicada, lê dados.json. */
-  :root { --bg:#f6f5f1; --card:#ffffff; --ink:#1f1e1c; --muted:#6b6a65; --line:#e2e0d8; --head:#faf9f6;
-          --azul:#185FA5; --azul2:#378ADD; --azul3:#85B7EB; --ocre:#b07a1e; --trilho:#ecebe5; --verde:#2f8a57; --verm:#c0392b; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#171715; --card:#22211e; --ink:#ecebe5;
-          --muted:#a3a198; --line:#3a3934; --head:#2a2925; --azul:#7fb6f0; --azul2:#5a9ee6; --ocre:#d9a54a; --trilho:#34332e; --verde:#5cc78a; --verm:#ef6a5a; color-scheme:dark; } }
-  :root[data-theme="dark"] { --bg:#171715; --card:#22211e; --ink:#ecebe5; --muted:#a3a198; --line:#3a3934; --head:#2a2925;
-          --azul:#7fb6f0; --azul2:#5a9ee6; --ocre:#d9a54a; --trilho:#34332e; --verde:#5cc78a; --verm:#ef6a5a; color-scheme:dark; }
-  * { box-sizing:border-box; min-width:0; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, "Segoe UI", sans-serif; overflow-x:clip; }
-  main { max-width:1180px; margin:0 auto; padding-block:32px 64px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
-  h1, h2 { text-wrap:balance; } h1 { font-size:30px; margin:0; font-weight:600; letter-spacing:-.01em; }
-  h2 { font-size:21px; margin:44px 0 6px; font-weight:600; }
-  .sub { color:var(--muted); margin:4px 0 0; }
-  .lead { color:var(--muted); margin:0 0 16px; max-width:820px; }
-  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:24px; }
-  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
-  .kpi b { display:block; font-size:30px; font-weight:600; color:var(--azul); line-height:1.15; font-variant-numeric:tabular-nums; }
-  .kpi span { color:var(--muted); font-size:14px; }
-  .abas { display:flex; gap:8px; flex-wrap:wrap; margin:6px 0 16px; }
-  .abas button { font:inherit; font-size:14px; border:1px solid var(--line); background:var(--card); color:var(--ink);
-                 border-radius:999px; padding:7px 14px; cursor:pointer; min-height:36px; }
-  .abas button[aria-selected="true"] { background:var(--azul); border-color:var(--azul); color:var(--card); }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--azul); outline-offset:2px; }
-  .versoes { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
-  .versao { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
-  .versao.cnn { border-color:var(--azul2); box-shadow:0 0 0 1px var(--azul2) inset; }
-  .versao h3 { margin:0; font-size:15px; font-weight:600; }
-  .versao p { margin:2px 0 8px; font-size:13px; color:var(--muted); min-height:20px; }
-  .versao canvas { width:100%; height:72px; display:block; border-radius:6px; background:var(--head); cursor:pointer; }
-  .versao audio { width:100%; margin-top:8px; height:36px; }
-  .versao .so { font-size:12.5px; color:var(--muted); margin-top:8px; min-height:36px; display:flex; align-items:center; }
-  .pedais { display:grid; grid-template-columns:3fr 3fr 3fr 2fr; gap:12px; margin-top:14px; }
-  .pedal { background:#2b2a27; color:#f2f0ea; border-radius:14px; padding:12px 12px 10px; }
-  .pedal h4 { margin:0 0 6px; font-size:13px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#d9d6cc; }
-  .knobs { display:flex; justify-content:space-around; gap:4px; }
-  .knob { text-align:center; flex:1 1 0; min-width:0; }
-  .knob svg { width:100%; max-width:78px; height:auto; aspect-ratio:78/72; display:block; margin:0 auto; }
-  .knob .nome { font-size:12.5px; color:#e8e5dc; }
-  .knob .vals { font-size:12px; color:#b8b5ab; font-variant-numeric:tabular-nums; }
-  .knob .vals em { color:#d9a54a; font-style:normal; display:block; }
-  .legenda { display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:10px; align-items:center; }
-  .legenda i { display:inline-block; width:14px; height:4px; border-radius:2px; margin-right:6px; vertical-align:middle; }
-  .caixa { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
-  .fig { position:relative; min-height:300px; } .fig > svg { position:absolute; inset:0; width:100%; height:100%; }
-  .dois { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-  .tipo { font-size:12px; color:var(--muted); }
-  .nota { font-size:13px; color:var(--muted); margin:10px 0 0; max-width:820px; }
-  .ctl { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:10px 0; font-size:14px; color:var(--muted); }
-  .ctl input[type=text], .ctl input[type=number], .ctl select { font:inherit; font-size:15px; background:var(--head); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:6px 8px; }
-  .ctl input[type=range] { accent-color:var(--azul); vertical-align:middle; }
-  .bt { font:inherit; font-size:15px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:8px 18px; cursor:pointer; min-height:40px; }
-  .bt.prim { background:var(--azul); border-color:var(--azul); color:var(--card); font-weight:600; }
-  .bt.parar { background:var(--verm); border-color:var(--verm); color:#fff; font-weight:600; }
-  .bt:disabled { opacity:.45; cursor:default; }
-  code { font:14px ui-monospace, Consolas, monospace; }
-  pre { background:var(--head); border:1px solid var(--line); border-radius:10px; padding:10px 12px; overflow:auto; font:12.5px/1.45 ui-monospace, Consolas, monospace; margin:10px 0 0; }
-  pre.log { height:170px; white-space:pre-wrap; }
-  .led { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--line); margin-right:8px; vertical-align:1px; }
-  .led.on { background:var(--verde); box-shadow:0 0 8px var(--verde); }
-  .etapas { list-style:none; padding:0; margin:10px 0 0; font-size:14px; }
-  .etapas li { padding:4px 0 4px 24px; position:relative; color:var(--muted); }
-  .etapas li::before { content:"○"; position:absolute; left:4px; }
-  .etapas li.ok { color:var(--verde); } .etapas li.ok::before { content:"✓"; }
-  .etapas li.agora { color:var(--azul); } .etapas li.agora::before { content:"●"; }
-  .erro { color:var(--verm); font-size:13px; white-space:pre-wrap; }
-  body:not(.local) .dois { grid-template-columns:1fr; }
-  .local-so { display:none; } body.local .local-so { display:block; } body.local .estatico-so { display:none; }
-  footer { margin-top:40px; color:var(--muted); font-size:13px; }
-  @media (max-width:900px) { .kpis { grid-template-columns:repeat(2,1fr); } .versoes { grid-template-columns:repeat(2,1fr); } .pedais, .dois { grid-template-columns:1fr 1fr; } }
-  @media (max-width:560px) { .kpis, .versoes, .pedais, .dois { grid-template-columns:1fr; } }
+  :root { --bg:#f6f5f1; --card:#ffffff; --ink:#1f1e1b; --muted:#6f6d66; --line:#e3e1da;
+          --azul:#185FA5; --verde:#2f8a57; --verm:#c0392b; --trilho:#ecebe5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1b1a17; --card:#24231f; --ink:#ecebe5; --muted:#a3a198; --line:#3a3934;
+            --azul:#7fb6f0; --verde:#5cc78a; --verm:#ef6a5a; --trilho:#34332e; color-scheme:dark; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:28px 18px 60px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
+  h1 { font-size:24px; margin:0; }
+  .chip { font-size:13px; padding:5px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); }
+  .chip.ok { color:var(--verde); border-color:var(--verde); } .chip.mal { color:var(--verm); border-color:var(--verm); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 12px; font-weight:600; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; }
+  .pills button { font:inherit; padding:8px 16px; border-radius:99px; border:1px solid var(--line);
+                  background:transparent; color:var(--ink); cursor:pointer; }
+  .pills button[aria-pressed="true"] { background:var(--azul); border-color:var(--azul); color:var(--card); font-weight:600; }
+  .faixa { display:grid; grid-template-columns:150px 1fr; align-items:center; gap:10px; margin:8px 0; }
+  .faixa span { font-size:14px; } .faixa small { display:block; color:var(--muted); font-size:12px; }
+  canvas { width:100%; height:38px; display:block; }
+  audio { width:100%; height:34px; }
+  .acoes { display:flex; gap:10px; flex-wrap:wrap; }
+  .bt { font:inherit; font-size:16px; font-weight:600; padding:14px 22px; border-radius:12px; cursor:pointer;
+        border:1px solid var(--line); background:transparent; color:var(--ink); flex:1; min-width:150px; }
+  .bt.prim { background:var(--azul); border-color:var(--azul); color:var(--card); }
+  .bt.rec { background:var(--verm); border-color:var(--verm); color:#fff; }
+  .bt:disabled { opacity:.4; cursor:default; }
+  .status { margin-top:16px; padding:14px; border-radius:10px; background:var(--trilho); }
+  .status b { font-size:20px; display:block; }
+  .barra { height:10px; border-radius:5px; background:var(--line); margin-top:10px; overflow:hidden; }
+  .barra i { display:block; height:100%; width:0; background:var(--verm); transition:width .2s linear; }
+  .erro { color:var(--verm); margin-top:10px; }
+  label.op { display:inline-flex; gap:6px; align-items:center; margin-top:12px; color:var(--muted); font-size:14px; }
+  .grav { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+  .grav:first-of-type { border-top:0; margin-top:0; padding-top:0; }
+  .grav h3 { font-size:14px; margin:0 0 4px; font-weight:600; }
+  .vazio { color:var(--muted); }
+  footer { text-align:center; font-size:13px; color:var(--muted); } footer a { color:var(--azul); }
 </style>
 </head>
 <body>
 <main>
-  <h1>TimbrePro · Painel do CP3</h1>
-  <p class="sub">Checkpoint 3 · a CNN ouve a guitarra separada da música e escolhe os 11 parâmetros da pedaleira; aqui você ouve e toca o resultado</p>
+  <header><h1>TimbrePro</h1><span id="bb" class="chip">procurando a Blackbox…</span></header>
 
-  <div class="kpis" id="kpis"></div>
+  <section>
+    <h2>1 · Música</h2>
+    <div class="pills" id="musicas"></div>
+  </section>
 
-  <h2>Ouça: a música real e os presets</h2>
-  <p class="lead">O Demucs separa a guitarra do trecho em que ela está mais forte, a rede escolhe o preset e o mesmo DI limpo é tocado
-    com cada um. O padrão é o CP3 com o delay limitado; a saída original da CNN e o CP2 ficam para comparar.</p>
-  <div class="abas" id="abas" role="tablist"></div>
-  <div class="versoes" id="versoes"></div>
-  <div class="pedais" id="pedais"></div>
-  <div class="legenda"><span><i style="background:#7fb6f0"></i>CP3 com delay limitado (o arco)</span>
-    <span><i style="background:#f2f0ea"></i>saída original da CNN do CP3 (o traço)</span><span>valores: limitado / original, e o CP2 abaixo</span></div>
+  <section>
+    <h2>2 · Ouça o trecho</h2>
+    <div id="ouvir"></div>
+  </section>
 
-  <h2>Espectro médio comparado com a guitarra separada</h2>
-  <p class="lead">LTAS em 64 bandas mel, em dB relativos à média: a mesma métrica do relatório. Quanto mais a curva do preset segue a da
-    guitarra separada, mais o timbre se parece. Os números do topo são essa distância.</p>
-  <div class="caixa"><div class="fig"><svg id="ltas" role="img" aria-label="Espectro médio de cada preset e da guitarra separada"></svg></div>
-    <div class="legenda" id="leg"></div></div>
+  <section>
+    <h2>3 · Preset</h2>
+    <div class="pills" id="presets"></div>
+    <div class="faixa" style="margin-top:12px"><span>Prévia<small>guitarra limpa com o preset</small></span><audio id="previa" controls preload="none"></audio></div>
+  </section>
 
-  <h2><span class="led" id="led"></span>Tocar ao vivo com a guitarra</h2>
-  <div class="estatico-so caixa">
-    <p style="margin:0">Roda só no seu PC, com a interface de áudio ligada: <code>python -m timbrepro painel</code> abre esta mesma página com os
-      controles do live. Ela usa a WASAPI exclusiva a 44,1 kHz e bloco 256, com o noise gate ajustável e a correção do reverb, e troca de
-      preset sem parar o som.</p>
-  </div>
-  <div class="local-so caixa">
-    <div class="abas" id="conjLive" role="tablist" style="margin:0"></div>
-    <div class="ctl">
-      <label>Noise gate <input type="range" id="gate" min="-75" max="-25" step="1" value="-50"> <b id="gateV">−50</b> dBFS</label>
-      <label><input type="checkbox" id="semGate"> sem gate</label>
-      <label>Ganho de entrada <input type="number" id="ganho" step="0.5" placeholder="calibrado" style="width:100px"> dB</label>
-      <label>Bloco <select id="bloco"><option>128</option><option selected>256</option><option>512</option></select></label>
-      <label>Dispositivos <input type="text" id="device" value="USB-Audio" style="width:96px"></label>
-      <label>Taxa <select id="taxa"><option value="44100" selected>44,1 kHz (exclusiva)</option><option value="48000">48 kHz (compartilhada)</option></select></label>
-      <label><input type="checkbox" id="bypass"> bypass</label>
-      <label><input type="checkbox" id="gravar"> <b>● gravar</b> (guitarra crua e som processado)</label>
+  <section>
+    <h2>4 · Tocar</h2>
+    <div class="acoes">
+      <button class="bt prim" id="livre">▶ Tocar livre</button>
+      <button class="bt rec" id="junto">● Tocar junto e gravar</button>
+      <button class="bt" id="parar" disabled>■ Parar</button>
     </div>
-    <div class="ctl" style="border-top:1px solid var(--line);padding-top:10px">
-      <label><input type="checkbox" id="junto"> <b>Tocar junto com o trecho</b></label>
-      <label>No fone <select id="fonte"><option value="acomp" selected>a música sem a guitarra</option><option value="mix">a música original</option></select></label>
-      <label>Volume da música <input type="number" id="acompDb" value="-6" step="1" style="width:70px"> dB</label>
-      <label>Latência descontada <input type="number" id="latencia" value="38.5" step="0.5" style="width:80px"> ms</label>
-    </div>
-    <p class="nota" style="margin-top:0">Com "tocar junto", o fone dá 4 cliques de contagem e toca os 20 s do trecho; você toca por cima, e a gravação sai alinhada
-      com ele (38,5 ms é a ida e volta medida na WASAPI exclusiva com bloco 256). Ela aparece nos cartões acima assim que o trecho termina.</p>
-    <div class="ctl"><button class="bt prim" id="tocar">▶ Tocar</button><button class="bt" id="trocar" disabled>Trocar para este preset</button>
-      <button class="bt parar" id="parar" disabled>■ Parar</button></div>
-    <p class="nota" id="gravInfo" style="color:var(--verm)"></p>
-    <pre class="log" id="log">O live ainda não foi iniciado.</pre>
-    <p class="nota">No modo exclusivo o live ocupa a interface: as prévias desta página não tocam por ela até você clicar em Parar. O gate só muda num novo Tocar.</p>
-  </div>
+    <label class="op"><input type="checkbox" id="gravarLivre"> gravar também quando toco livre</label>
+    <div class="status" id="status"><b>Parado</b><span class="vazio">Escolha a música e o preset e toque. No "tocar junto" vêm 4 cliques e depois os 20 s da música sem a guitarra no fone.</span></div>
+  </section>
 
-  <h2>Adicionar uma música</h2>
-  <div class="dois">
-    <div class="caixa">
-      <div class="local-so">
-        <input type="file" id="arquivo" accept=".wav,.flac,.mp3,.ogg,.m4a" style="max-width:100%">
-        <div class="ctl"><button class="bt prim" id="enviar">Rodar o pipeline</button></div>
-      </div>
-      <p class="estatico-so" style="margin:0">No painel local, você escolhe um arquivo (wav, flac, mp3, ogg ou m4a) e o pipeline roda inteiro no PC.
-        Num trecho de 40 s, levou 14 s na GPU.</p>
-      <ul class="etapas"><li>Separar a guitarra com o Demucs htdemucs_6s</li><li>Prever o preset com a CNN do CP3 e do CP2</li>
-        <li>Limitar o delay (mix × 0,35, repetições × 0,5)</li><li>Gerar o trecho real, o stem e as prévias</li></ul>
-    </div>
-    <div class="caixa local-so"><div class="tipo">Andamento</div><div id="jobs"><p class="nota">Nenhuma música adicionada nesta sessão.</p></div></div>
-  </div>
+  <section>
+    <h2>5 · Suas gravações</h2>
+    <div id="gravacoes"></div>
+  </section>
 
-  <footer>Prévias com 20 s de um DI do IDMT-SMT-Guitar (CC BY-NC-ND). Na versão publicada, a gravação original e a guitarra separada aparecem só
-    como forma de onda e espectro, por direitos autorais; o áudio delas toca no painel local. O delay limitado é pós-processamento, não melhora do modelo.</footer>
+  <footer><a href="/completo">painel completo (pedais, espectro, adicionar música)</a></footer>
 </main>
 <script>
-{
-const CONJ = { cp3_delay_limitado: ["CP3, delay limitado", "var(--azul)"], cp3: ["CP3, saída original", "var(--azul3)"], cp2: ["CP2", "var(--ocre)"] };
-const TIT = { back_in_black: ["Back in Black", "AC/DC"], do_i_wanna_know: ["Do I Wanna Know?", "Arctic Monkeys"], meu_erro: ["Meu Erro", "Os Paralamas do Sucesso"],
-              paranoid: ["Paranoid", "Black Sabbath"], pride_and_joy: ["Pride and Joy", "Stevie Ray Vaughan"] };
-const PEDAIS = [["Overdrive", [["drive_gain", "Ganho"], ["drive_tone", "Tom"], ["drive_level", "Volume"]]],
-  ["Equalizador", [["eq_low", "Graves"], ["eq_mid", "Médios"], ["eq_high", "Agudos"]]],
-  ["Delay", [["delay_time", "Tempo"], ["delay_feedback", "Repetições"], ["delay_mix", "Mix"]]],
-  ["Reverb", [["reverb_size", "Tamanho"], ["reverb_mix", "Mix"]]]];
-const f = (v, n = 2) => v.toFixed(n).replace(".", ",");
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const titulo = n => (TIT[n] || [n.replaceAll("_", " ")])[0];
-const css = v => v.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(v.slice(4, -1)).trim() : v;
-let ultimaPronta = null, LOCAL = false, E = null, ESTATICO = null, atual = null, cartoes = [], ondas = {};
+const $ = id => document.getElementById(id);
+const NOMES = { cp3_delay_limitado: "CP3, delay limitado", cp3: "CP3 original", cp2: "CP2" };
+const CONTAGEM_S = 2, TRECHO_S = 20;
+let musicas = [], atual = null, conjunto = "cp3_delay_limitado", live = {}, ultimaPronta = false;
 
-// ---- fonte dos dados: servidor local ou dados.json publicado ----
-async function json(u, o) { const r = await fetch(u, o); const j = await r.json(); if (!r.ok || j.erro) throw new Error(j.erro || r.statusText); return j; }
-const post = (u, c) => json(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(c || {}) });
-async function carrega() {
-  try { E = await json("/api/estado"); LOCAL = true; document.body.classList.add("local"); }
-  catch (e) {
-    ESTATICO = await json("dados.json");
-    E = { trecho_s: ESTATICO.trecho_s, parametros: ESTATICO.parametros, jobs: {}, live: { ativo: false, saida: [] },
-          musicas: ESTATICO.musicas.map(m => ({ nome: m.nome, tem_stem: true, chaves: {}, inicio_s: m.inicio_s,
-            presets: Object.fromEntries(Object.entries(m.presets).map(([c, p]) => [c, { params: p.params }])) })) };
+const bonito = n => n.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+const url = (tipo, extra = "") => `/audio?musica=${encodeURIComponent(atual.nome)}&tipo=${tipo}${extra}`;
+
+async function api(caminho, corpo) {
+  const r = await fetch(caminho, corpo ? { method: "POST", body: JSON.stringify(corpo) } : {});
+  const j = await r.json();
+  if (j.erro) throw new Error(j.erro);
+  return j;
+}
+
+async function onda(canvas, q) {
+  try {
+    const o = await api("/api/onda?" + q);
+    const r = devicePixelRatio || 1, w = canvas.width = canvas.clientWidth * r, h = canvas.height = canvas.clientHeight * r;
+    const g = canvas.getContext("2d"), n = o.max.length;
+    g.fillStyle = getComputedStyle(canvas).color;
+    for (let i = 0; i < n; i++) {
+      const y0 = h / 2 - o.max[i] * h / 2, y1 = h / 2 - o.min[i] * h / 2;
+      g.fillRect(i * w / n, y0, Math.max(1, w / n - .5), Math.max(1, y1 - y0));
+    }
+  } catch (e) { /* sem onda, fica só o player */ }
+}
+
+function faixa(titulo, sub, tipo, extra = "", cor = "var(--muted)") {
+  const d = document.createElement("div");
+  d.className = "faixa";
+  d.innerHTML = `<span>${titulo}<small>${sub}</small></span><div><canvas style="color:${cor}"></canvas><audio controls preload="none" src="${url(tipo, extra)}"></audio></div>`;
+  onda(d.querySelector("canvas"), url(tipo, extra).split("?")[1]);
+  return d;
+}
+
+function desenhaMusicas() {
+  $("musicas").innerHTML = "";
+  for (const m of musicas) {
+    const b = document.createElement("button");
+    b.textContent = bonito(m.nome);
+    b.setAttribute("aria-pressed", m === atual);
+    b.onclick = () => { atual = m; location.hash = m.nome; desenhaTudo(); };
+    $("musicas").append(b);
   }
 }
-function fonte(nome, tipo, c) {
-  if (LOCAL) { const q = `musica=${encodeURIComponent(nome)}&tipo=${tipo}${c ? "&conjunto=" + c : ""}`;
-    return { audio: "/audio?" + q, onda: () => json("/api/onda?" + q) }; }
-  const m = ESTATICO.musicas.find(x => x.nome === nome);
-  const o = tipo === "di" ? ESTATICO.di : tipo === "preset" ? m.presets[c] : m[tipo];
-  return { audio: o.audio || null, onda: () => Promise.resolve(o) };
+
+function desenhaOuvir() {
+  const o = $("ouvir"); o.innerHTML = "";
+  if (!atual.tem_stem) { o.innerHTML = `<p class="vazio">Esta música ainda não foi separada.</p>`; return; }
+  const ini = Math.round(atual.inicio_s), mmss = `${Math.floor(ini / 60)}:${String(ini % 60).padStart(2, "0")}`;
+  o.append(faixa("Trecho original", `20 s a partir de ${mmss}`, "mix"));
+  o.append(faixa("Guitarra separada", "o mesmo trecho, só a guitarra", "guitarra", "", "var(--azul)"));
 }
 
-// ---- botão de pedal: arco de 270°, azul até o CP3 limitado, traço claro no CP3 original ----
-function ponto(cx, cy, r, v) { const a = (135 + 270 * v) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
-function arco(v0, v1, r) { const [x0, y0] = ponto(39, 38, r, v0), [x1, y1] = ponto(39, 38, r, v1);
-  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${(v1 - v0) * 270 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; }
-function knob(prev, outro) {
-  const [pa, pb] = [ponto(39, 38, 0, prev), ponto(39, 38, 17, prev)];
-  const [ra, rb] = outro === null ? [[0, 0], [0, 0]] : [ponto(39, 38, 22, outro), ponto(39, 38, 33, outro)];
-  return `<svg viewBox="0 0 78 72" aria-hidden="true"><path d="${arco(0, 1, 28)}" stroke="#4a4844" stroke-width="6" fill="none" stroke-linecap="round"/>
-    ${prev > 0.002 ? `<path d="${arco(0, Math.min(prev, 0.999), 28)}" stroke="#7fb6f0" stroke-width="6" fill="none" stroke-linecap="round"/>` : ""}
-    <circle cx="39" cy="38" r="18" fill="#1b1a18" stroke="#5a5852"/>
-    <line x1="${pa[0]}" y1="${pa[1]}" x2="${pb[0]}" y2="${pb[1]}" stroke="#7fb6f0" stroke-width="2.5" stroke-linecap="round"/>
-    ${outro === null ? "" : `<line x1="${ra[0]}" y1="${ra[1]}" x2="${rb[0]}" y2="${rb[1]}" stroke="#f2f0ea" stroke-width="2.5" stroke-linecap="round"/>`}</svg>`;
-}
-
-// ---- forma de onda com cursor ----
-function desenhaOnda(i, prog) {
-  const c = document.querySelector(`canvas[data-i="${i}"]`), o = ondas[i];
-  if (!c || !o) return;
-  const r = devicePixelRatio || 1, w = c.width = c.clientWidth * r, h = c.height = c.clientHeight * r, g = c.getContext("2d"), n = o.max.length, m = h / 2;
-  g.fillStyle = css(cartoes[i].cor);
-  for (let k = 0; k < n; k++) { g.globalAlpha = k / n <= prog ? 1 : .5;
-    g.fillRect(k / n * w, m - o.max[k] * m * .95, Math.max(1, w / n - .4), Math.max(1, (o.max[k] - o.min[k]) * m * .95)); }
-}
-
-function mostra(nome) {
-  atual = nome;
-  const m = E.musicas.find(x => x.nome === nome);
-  document.querySelectorAll("#abas button").forEach(b => b.setAttribute("aria-selected", b.dataset.n === nome));
-  const ini = m.inicio_s !== undefined ? ` a partir de ${Math.floor(m.inicio_s / 60)}:${String(Math.round(m.inicio_s % 60)).padStart(2, "0")}` : "";
-  cartoes = [{ t: "Trecho da gravação", d: `${E.trecho_s} s${ini}${TIT[nome] ? " · " + TIT[nome][1] : ""}`, tipo: "mix", cor: "var(--ink)" }];
-  if (m.tem_stem) cartoes.push({ t: "Guitarra separada", d: "o mesmo trecho, stem do Demucs", tipo: "guitarra", cor: "var(--ink)" });
-  cartoes.push({ t: "DI sem efeito", d: "guitarra limpa, a mesma das prévias", tipo: "di", cor: "var(--muted)" });
-  Object.keys(CONJ).forEach(c => { if (m.presets[c]) cartoes.push({ t: CONJ[c][0], d: "o DI tocado com o preset", tipo: "preset", c, cor: CONJ[c][1], cnn: c === "cp3_delay_limitado" }); });
-  const g = (m.gravacoes || [])[0];
-  if (g) {
-    const quando = g.pasta.slice(0, 16).replace("_", " ").replace(/-(\d\d)$/, ":$1").replace(/(\d\d)-(\d\d)$/, "$1:$2");
-    cartoes.splice(2, 0, { t: "Você tocando (gravado)", d: `${quando} · preset ${g.preset.replaceAll("_", " ")}`, tipo: "gravacao", c: g.pasta, cor: "var(--verde)", eu: true },
-                         { t: "Você + a música", d: g.fonte === "mix" ? "por cima da gravação original" : "por cima da música sem a guitarra", tipo: "gravacao_mix", c: g.pasta, cor: "var(--verde)", eu: true });
+function desenhaPresets() {
+  const p = $("presets"); p.innerHTML = "";
+  if (!atual.presets[conjunto]) conjunto = Object.keys(atual.presets)[0];
+  for (const c of Object.keys(NOMES)) {
+    if (!atual.presets[c]) continue;
+    const b = document.createElement("button");
+    b.textContent = NOMES[c] + (c === "cp3_delay_limitado" ? " (padrão)" : "");
+    b.setAttribute("aria-pressed", c === conjunto);
+    b.onclick = async () => {
+      conjunto = c; desenhaPresets();
+      if (live.ativo) { try { live = await api("/api/live/trocar", { musica: atual.nome, conjunto }); desenhaLive(); } catch (e) { mostraErro(e); } }
+    };
+    p.append(b);
   }
-  ondas = {};
-  document.getElementById("versoes").innerHTML = cartoes.map((k, i) => { const src = fonte(nome, k.tipo, k.c); k.src = src;
-    return `<div class="versao ${k.cnn ? "cnn" : ""}"><h3 style="color:${k.c || k.eu ? k.cor : "inherit"}">${esc(k.t)}</h3><p>${esc(k.d)}</p>
-      <canvas data-i="${i}" aria-hidden="true"></canvas>${src.audio ? `<audio controls preload="none" data-i="${i}" src="${esc(src.audio)}"></audio>`
-      : '<div class="so">Toca no painel local, por direitos autorais.</div>'}</div>`; }).join("");
-  cartoes.forEach((k, i) => k.src.onda().then(o => { ondas[i] = o; desenhaOnda(i, 0); if (Object.keys(ondas).length === cartoes.length) ltas(); })
-    .catch(e => { const c = document.querySelector(`canvas[data-i="${i}"]`); if (c) c.outerHTML = `<div class="erro">${esc(e.message)}</div>`; }));
-  document.querySelectorAll("#versoes audio").forEach(a => {
-    const i = +a.dataset.i;
-    a.addEventListener("play", () => document.querySelectorAll("audio").forEach(o => { if (o !== a) o.pause(); }));
-    a.addEventListener("timeupdate", () => desenhaOnda(i, a.currentTime / (a.duration || 1)));
-    a.addEventListener("ended", () => desenhaOnda(i, 0));
-    document.querySelector(`canvas[data-i="${i}"]`).addEventListener("click", ev => {
-      const fr = ev.offsetX / ev.currentTarget.clientWidth; const ir = () => { a.currentTime = fr * a.duration; a.play().catch(() => {}); };
-      a.readyState ? ir() : (a.addEventListener("loadedmetadata", ir, { once: true }), a.load()); });
-  });
-  const p = c => (m.presets[c] || {}).params;
-  const lim = p("cp3_delay_limitado") || p("cp3") || p("cp2"), orig = p("cp3"), cp2 = p("cp2");
-  document.getElementById("pedais").innerHTML = lim ? PEDAIS.map(([nomeP, ks]) => `<div class="pedal"><h4>${nomeP}</h4><div class="knobs">${
-    ks.map(([k, rot]) => `<div class="knob">${knob(lim[k], orig ? orig[k] : null)}<div class="nome">${rot}</div>
-      <div class="vals">${f(lim[k])}${orig ? " / " + f(orig[k]) : ""}<em>CP2 ${cp2 ? f(cp2[k]) : "–"}</em></div></div>`).join("")}</div></div>`).join("") : "";
-  desenhaConjLive(m);
-  try { history.replaceState(null, "", "#" + nome.replaceAll("_", "-")); } catch (e) {}
+  $("previa").src = url("preset", "&conjunto=" + conjunto);
 }
 
-function ltas() {
-  const s = document.getElementById("ltas"), W = s.clientWidth, H = s.clientHeight, pe = 36, pb = 22, topo = 45, piso = -45;
-  if (!W) return;
-  const idx = cartoes.findIndex(k => k.tipo === "guitarra"), ref = ondas[idx] && ondas[idx].ltas;
-  const pts = l => l.map((v, j) => (j ? "L" : "M") + (pe + j / (l.length - 1) * (W - pe - 6)).toFixed(1) + " " + (6 + (topo - Math.max(piso, Math.min(topo, v))) / (topo - piso) * (H - pb - 6)).toFixed(1)).join("");
-  let g = "";
-  for (let d = 40; d >= -40; d -= 20) { const y = 6 + (topo - d) / (topo - piso) * (H - pb - 6);
-    g += `<line x1="${pe}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="0" y="${y + 4}" font-size="12" fill="var(--muted)">${d > 0 ? "+" : ""}${d}</text>`; }
-  g += `<text x="${pe}" y="${H - 4}" font-size="12" fill="var(--muted)">graves</text><text x="${W - 6}" y="${H - 4}" font-size="12" fill="var(--muted)" text-anchor="end">agudos</text>`;
-  const leg = [], kpis = [];
-  cartoes.forEach((k, i) => { if (!ondas[i] || k.tipo === "mix" || k.tipo === "gravacao_mix") return;
-    const gross = k.tipo === "guitarra" ? 3 : 2, dash = k.tipo === "di" ? 'stroke-dasharray="5 4"' : "";
-    g += `<path d="${pts(ondas[i].ltas)}" fill="none" stroke="${k.cor}" stroke-width="${gross}" ${dash} stroke-linejoin="round"/>`;
-    leg.push(`<span><i style="background:${k.cor}"></i>${esc(k.t)}</span>`);
-    if (ref && k.tipo !== "guitarra") kpis.push([f(ondas[i].ltas.reduce((a, v, j) => a + Math.abs(v - ref[j]), 0) / ref.length, 1) + " dB",
-      k.tipo === "di" ? "DI sem efeito, até a guitarra separada" : `${k.t}, até a guitarra separada`, k.eu]); });
-  kpis.sort((a, b) => (b[2] ? 1 : 0) - (a[2] ? 1 : 0));
-  s.innerHTML = g;
-  document.getElementById("leg").innerHTML = leg.join("");
-  document.getElementById("kpis").innerHTML = (ref ? kpis.slice(0, 4) : [["–", "sem guitarra separada para comparar"]])
-    .map(([b, t]) => `<div class="kpi"><b>${b}</b><span>${esc(t)}</span></div>`).join("");
+function desenhaGravacoes() {
+  const g = $("gravacoes"); g.innerHTML = "";
+  const lista = (atual.gravacoes || []).slice(0, 5);
+  if (!lista.length) { g.innerHTML = `<p class="vazio">Nenhuma gravação desta música ainda.</p>`; return; }
+  for (const r of lista) {
+    const d = document.createElement("div"); d.className = "grav";
+    const [data, hora] = r.pasta.split("_");
+    d.innerHTML = `<h3>${data.split("-").reverse().join("/")} ${hora.replace(/-/g, ":")} · ${NOMES[r.preset] || r.preset} · ${r.junto ? "tocando junto" : "livre"}</h3>`;
+    d.append(faixa("Você", "a sua guitarra com o preset", "gravacao", "&conjunto=" + r.pasta, "var(--verde)"));
+    if (r.tem_mix) d.append(faixa("Você + a música", "por cima do trecho sem a guitarra", "gravacao_mix", "&conjunto=" + r.pasta, "var(--verde)"));
+    g.append(d);
+  }
 }
 
-// ---- live (só no painel local) ----
-function desenhaConjLive(m) {
-  if (!LOCAL) return;
-  const marcado = document.querySelector("#conjLive [aria-selected=true]"), sel = marcado ? marcado.dataset.c : "cp3_delay_limitado";
-  const cs = Object.keys(CONJ).filter(c => m.presets[c]), escolhido = cs.includes(sel) ? sel : cs[0];
-  document.getElementById("conjLive").innerHTML = cs.map(c => `<button role="tab" data-c="${c}" aria-selected="${c === escolhido}">${esc(titulo(m.nome))} · ${CONJ[c][0]}</button>`).join("")
-    || '<span class="nota">Esta música ainda não tem preset.</span>';
-  document.querySelectorAll("#conjLive button").forEach(b => b.addEventListener("click", () =>
-    document.querySelectorAll("#conjLive button").forEach(o => o.setAttribute("aria-selected", o === b))));
-}
-function desenhaLive(L) {
-  document.getElementById("led").classList.toggle("on", L.ativo);
-  if (!LOCAL) return;
-  document.getElementById("tocar").disabled = L.ativo; document.getElementById("trocar").disabled = !L.ativo; document.getElementById("parar").disabled = !L.ativo;
-  if (L.gravacao_pronta && L.gravando !== ultimaPronta) { ultimaPronta = L.gravando;
-    json("/api/estado").then(n => { E = n; mostra(atual); }).catch(() => {}); }
-  const gv = document.getElementById("gravInfo");
-  gv.textContent = L.gravando ? (L.ativo ? "● Gravando. Ao clicar em Parar, os arquivos vão para " : "Gravação salva em ") + L.gravando + "\ (entrada.wav e saida.wav)" : "";
-  if (L.saida.length) { const log = document.getElementById("log"), fim = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
-    log.textContent = L.saida.join("\n"); if (fim) log.scrollTop = log.scrollHeight; }
-}
-const escolha = () => { const b = document.querySelector("#conjLive [aria-selected=true]"); return { musica: atual, conjunto: b ? b.dataset.c : null }; };
-function desenhaJobs() {
-  const js = Object.values(E.jobs).sort((a, b) => b.inicio - a.inicio);
-  if (!js.length) return;
-  document.getElementById("jobs").innerHTML = js.map(j => `<div style="margin-top:8px"><b>${esc(titulo(j.musica))}</b><ul class="etapas">${
-    j.etapas.map((e, k) => `<li class="${k < j.feitas ? "ok" : k === j.feitas && !j.fim && !j.erro ? "agora" : ""}">${esc(e)}</li>`).join("")}</ul>
-    ${j.erro ? `<div class="erro">${esc(j.erro)}</div>` : ""}</div>`).join("");
-}
-function abas() {
-  document.getElementById("abas").innerHTML = E.musicas.map(m => `<button role="tab" data-n="${esc(m.nome)}">${esc(titulo(m.nome))}${TIT[m.nome] ? "" : " · nova"}</button>`).join("");
-  document.querySelectorAll("#abas button").forEach(b => b.addEventListener("click", () => mostra(b.dataset.n)));
+function desenhaTudo() { desenhaMusicas(); desenhaOuvir(); desenhaPresets(); desenhaGravacoes(); }
+
+function mostraErro(e) {
+  $("status").innerHTML = `<b>Não deu para tocar</b><div class="erro">${e.message || e}</div>`;
 }
 
-function liga() {
-  const $ = id => document.getElementById(id), aviso = e => { $("log").textContent += "\n⚠ " + e.message; };
-  $("gate").addEventListener("input", e => $("gateV").textContent = String(e.target.value).replace("-", "−"));
-  $("tocar").addEventListener("click", async () => { document.querySelectorAll("audio").forEach(a => a.pause()); const g = $("ganho").value;
-    try { desenhaLive(await post("/api/live/iniciar", { ...escolha(), gate_db: +$("gate").value, sem_gate: $("semGate").checked,
-      ganho_db: g === "" ? null : +g, bloco: +$("bloco").value, device: $("device").value, samplerate: +$("taxa").value, bypass: $("bypass").checked, gravar: $("gravar").checked,
-      junto: $("junto").checked, fonte: $("fonte").value, acomp_db: +$("acompDb").value, latencia_ms: $("latencia").value === "" ? null : +$("latencia").value })); } catch (e) { aviso(e); } });
-  $("trocar").addEventListener("click", async () => { try { desenhaLive(await post("/api/live/trocar", escolha())); } catch (e) { aviso(e); } });
-  $("parar").addEventListener("click", async () => { try { desenhaLive(await post("/api/live/parar")); } catch (e) { aviso(e); } });
-  $("enviar").addEventListener("click", async () => { const arq = $("arquivo").files[0], b = $("enviar");
-    if (!arq) { $("jobs").innerHTML = '<p class="erro">Escolha um arquivo de áudio primeiro.</p>'; return; }
-    b.disabled = true; b.textContent = "Enviando…";
-    try { const r = await json("/api/adicionar?nome=" + encodeURIComponent(arq.name), { method: "POST", body: arq });
-      E = await json("/api/estado"); abas(); desenhaJobs(); mostra(r.musica); } catch (e) { $("jobs").innerHTML = `<p class="erro">${esc(e.message)}</p>`; }
-    b.disabled = false; b.textContent = "Rodar o pipeline"; });
-  let antes = "";
-  setInterval(async () => { try {
-    desenhaLive(await json("/api/live"));
-    if (Object.values(E.jobs).some(j => !j.fim)) { const novo = await json("/api/estado"), ass = JSON.stringify(Object.values(novo.jobs).map(j => [j.feitas, j.fim]));
-      if (ass !== antes) { const terminou = Object.values(novo.jobs).some(j => j.fim && (E.jobs[j.musica] || {}).fim === false);
-        E = novo; antes = ass; desenhaJobs(); if (terminou) { abas(); mostra(atual); } } }
-  } catch (e) {} }, 1000);
+function desenhaLive() {
+  const bb = $("bb");
+  if (live.blackbox !== undefined) {
+    bb.textContent = live.blackbox ? "Blackbox conectada" : "Blackbox não encontrada";
+    bb.className = "chip " + (live.blackbox ? "ok" : "mal");
+  }
+  $("livre").disabled = $("junto").disabled = !!live.ativo || live.blackbox === false;
+  $("parar").disabled = !live.ativo;
+  const s = $("status"), nome = live.preset ? (NOMES[live.preset.split(/[\\/]/).slice(-2)[0]] || "") : "";
+  if (live.ativo && live.junto) {
+    const t = live.decorrido_s;
+    if (t == null) s.innerHTML = `<b>Abrindo a Blackbox…</b>`;
+    else if (t < CONTAGEM_S) s.innerHTML = `<b>Contagem: ${Math.min(4, Math.floor(t / .5) + 1)}…</b><span>prepare-se, a música entra no próximo tempo</span>`;
+    else {
+      const g = Math.min(TRECHO_S, t - CONTAGEM_S);
+      s.innerHTML = `<b>● Gravando ${Math.floor(g)} s de ${TRECHO_S} s</b><span>${nome}</span><div class="barra"><i style="width:${100 * g / TRECHO_S}%"></i></div>`;
+    }
+  } else if (live.ativo) {
+    s.innerHTML = `<b>▶ Tocando livre</b><span>${nome}${live.gravando ? " · gravando" : ""}. Troque o preset acima quando quiser.</span>`;
+  } else if (live.erro) {
+    s.innerHTML = `<b>O live parou</b><div class="erro">${live.erro}</div>`;
+  } else if (live.gravacao_pronta && live.gravando) {
+    s.innerHTML = `<b>✓ Gravação pronta</b><span>Ouça abaixo em "Suas gravações".</span>`;
+  } else {
+    s.innerHTML = `<b>Parado</b><span class="vazio">No "tocar junto" vêm 4 cliques e depois os 20 s da música sem a guitarra no fone.</span>`;
+  }
+  if (live.gravacao_pronta && !ultimaPronta) recarrega();
+  ultimaPronta = !!live.gravacao_pronta;
 }
 
-carrega().then(() => {
-  abas();
-  const h = location.hash.slice(1).replaceAll("-", "_");
-  mostra(E.musicas.some(m => m.nome === h) ? h : E.musicas[0].nome);
-  if (LOCAL) { liga(); desenhaLive(E.live); desenhaJobs(); }
-  const ro = new ResizeObserver(() => { Object.keys(ondas).forEach(i => desenhaOnda(+i, 0)); ltas(); });
-  ro.observe(document.getElementById("ltas"));
-}).catch(e => { document.getElementById("versoes").innerHTML = `<p class="erro">Não foi possível carregar os dados: ${esc(e.message)}</p>`; });
+async function iniciar(junto) {
+  try {
+    $("status").innerHTML = `<b>Abrindo a Blackbox…</b>`;
+    live = await api("/api/live/iniciar", { musica: atual.nome, conjunto, junto, gravar: junto || $("gravarLivre").checked });
+    desenhaLive();
+  } catch (e) { mostraErro(e); }
 }
+$("livre").onclick = () => iniciar(false);
+$("junto").onclick = () => iniciar(true);
+$("parar").onclick = async () => { try { live = await api("/api/live/parar", {}); desenhaLive(); } catch (e) { mostraErro(e); } };
+
+async function recarrega() {
+  const e = await api("/api/estado");
+  musicas = e.musicas.filter(m => Object.keys(m.presets).length);
+  atual = musicas.find(m => m.nome === (atual ? atual.nome : location.hash.slice(1))) || musicas[0];
+  live = e.live;
+  desenhaTudo(); desenhaLive();
+}
+
+async function vigia() {
+  try { live = await api("/api/live"); desenhaLive(); } catch (e) { /* servidor fora do ar */ }
+  setTimeout(vigia, live.ativo ? 250 : 1500);
+}
+recarrega().then(vigia);
 </script>
 </body>
 </html>

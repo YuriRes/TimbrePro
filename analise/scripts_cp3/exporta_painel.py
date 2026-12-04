@@ -39,5 +39,5 @@ for m in painel.estado_musicas():
     dados["musicas"].append(item)
     print(nome, "ok")
 (OUT / "dados.json").write_text(json.dumps(dados, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-(OUT / "index.html").write_text(painel.PAGINA.read_text(encoding="utf-8"), encoding="utf-8")
+(OUT / "index.html").write_text(painel.PAGINA_COMPLETA.read_text(encoding="utf-8"), encoding="utf-8")
 print("dados.json", (OUT / "dados.json").stat().st_size // 1024, "KB")

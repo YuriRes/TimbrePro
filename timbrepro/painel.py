@@ -40,6 +40,8 @@ CONJUNTOS = {
 EXTENSOES = (".wav", ".flac", ".mp3", ".ogg", ".m4a")
 TRECHO_S = 20
 PAGINA = Path(__file__).with_name("painel.html")
+# A página antiga, com pedais, espectro e adicionar música; é a do artefato estático.
+PAGINA_COMPLETA = Path(__file__).with_name("painel_completo.html")
 
 
 # ---------------------------------------------------------------- músicas e áudio
@@ -175,11 +177,13 @@ def _gravacoes(nome):
     achadas = []
     for pasta in sorted(GRAVACOES.iterdir(), reverse=True):
         info = pasta / "info.json"
+        if not info.exists():
+            info = pasta / "pedido.json"  # gravação livre: só o pedido do painel
         if (pasta / "saida.wav").exists() and info.exists():
             dados = json.loads(info.read_text(encoding="utf-8"))
             if dados.get("musica") == nome:
                 achadas.append({"pasta": pasta.name, "preset": Path(dados.get("preset", "")).parent.name,
-                                "fonte": dados.get("fonte"), "latencia_ms": dados.get("latencia_ms")})
+                                "junto": "trecho" in dados, "tem_mix": (pasta / "mix.wav").exists()})
     return achadas
 
 
@@ -200,6 +204,41 @@ def estado_musicas():
 
 # ---------------------------------------------------------------- live
 
+# O live do painel é sempre o mesmo: a Blackbox pelo nome (os números mudam quando outro fone é
+# ligado), WASAPI exclusivo a 44,1 kHz e bloco 256, onde a ida e volta medida foi 38,5 ms.
+LIVE_DEVICE = "USB-Audio"
+LIVE_SR = 44100
+LIVE_BLOCO = 256
+LIVE_GATE_DB = -50.0
+LIVE_LATENCIA_MS = 38.5
+_BLACKBOX = {"quando": 0.0, "estado": None}
+
+
+def blackbox():
+    """A Blackbox está ligada? Consulta num processo à parte, que o PortAudio guarda a lista do início."""
+    if time.time() - _BLACKBOX["quando"] < 5 and _BLACKBOX["estado"]:
+        return _BLACKBOX["estado"]
+    codigo = ("import sounddevice as sd; d=sd.query_devices(); a=sd.query_hostapis(); "
+              f"print(sum(1 for x in d if {LIVE_DEVICE!r} in x['name'] and 'WASAPI' in a[x['hostapi']]['name']))")
+    try:
+        r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=15)
+        ok = r.stdout.strip() not in ("", "0")
+    except Exception:
+        ok = False
+    _BLACKBOX.update(quando=time.time(), estado={"ok": ok})
+    return _BLACKBOX["estado"]
+
+
+def _erro_legivel(linha):
+    if "-9985" in linha or "-9996" in linha or "Unanticipated host error" in linha:
+        return "A Blackbox está ocupada: feche outro programa que esteja usando o áudio dela (DAW, outro live) e tente de novo."
+    if "-9984" in linha or "-9997" in linha:
+        return "A Blackbox recusou o modo exclusivo a 44,1 kHz: no Windows, Som > USB-Audio > Avançado, deixe 44100 Hz e marque 'Permitir que aplicativos assumam o controle exclusivo'."
+    if "nenhum dispositivo" in linha:
+        return "A Blackbox (USB-Audio) não foi encontrada: confira o cabo USB."
+    return linha
+
+
 class Live:
     """O `live` da linha de comando num processo à parte; a troca de preset vai pelo stdin."""
 
@@ -208,40 +247,44 @@ class Live:
         self.saida = []
         self.preset = None
         self.gravando = None
+        self.erro = None
+        self.junto = False
+        self.t_junto = None
         self._trava = threading.Lock()
 
     def ativo(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def iniciar(self, preset, device="USB-Audio", samplerate=44100, bloco=256, gate_db=-50.0,
-                sem_gate=False, ganho_db=None, bypass=False, gravar=False, musica="",
-                junto=False, fonte="acomp", latencia_ms=None, acomp_db=-6.0):
+    def iniciar(self, preset, musica="", junto=False, gravar=False, fonte="acomp", acomp_db=-6.0, **_):
+        """Sempre a Blackbox em WASAPI exclusivo, 44,1 kHz, bloco 256: sem campos para errar."""
         with self._trava:
             if self.ativo():
                 raise RuntimeError("o live já está rodando")
+            if not blackbox()["ok"]:
+                raise RuntimeError("a Blackbox (USB-Audio) não foi encontrada: confira o cabo USB")
             self.gravando = None
-            if str(device).strip() in ("", "20,19"):  # vazio ou o número antigo que o navegador guardou
-                device = "USB-Audio"
+            self.erro = None
+            self.junto = bool(junto)
+            self.t_junto = None
             cmd = [sys.executable, "-m", "timbrepro", "live", "--preset", str(preset),
-                   "--device", str(device), "--samplerate", str(int(samplerate)), "--block", str(int(bloco))]
-            cmd += ["--no-gate"] if sem_gate else ["--gate-db", str(float(gate_db))]
-            if ganho_db not in (None, ""):
-                cmd += ["--input-gain-db", str(float(ganho_db))]
-            if bypass:
-                cmd += ["--bypass"]
+                   "--device", LIVE_DEVICE, "--samplerate", str(LIVE_SR), "--block", str(LIVE_BLOCO),
+                   "--gate-db", str(LIVE_GATE_DB)]
+            latencia_ms = LIVE_LATENCIA_MS
             if gravar or junto:
                 pasta = GRAVACOES / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{musica or Path(preset).stem}"
                 cmd += ["--grava", str(pasta)]
                 self.gravando = str(pasta.resolve())
+            if gravar and not junto:
+                pasta.mkdir(parents=True, exist_ok=True)
+                (pasta / "pedido.json").write_text(json.dumps({"musica": musica, "preset": str(preset)}),
+                                                   encoding="utf-8")
             if junto:
                 trecho = _audio(musica, "acomp" if fonte == "acomp" else "mix")
-                cmd += ["--junto", str(trecho), "--acomp-db", str(float(acomp_db))]
-                if latencia_ms not in (None, ""):
-                    cmd += ["--latencia-ms", str(float(latencia_ms))]
+                cmd += ["--junto", str(trecho), "--acomp-db", str(float(acomp_db)),
+                        "--latencia-ms", str(latencia_ms)]
                 pasta.mkdir(parents=True, exist_ok=True)
                 (pasta / "pedido.json").write_text(json.dumps({"musica": musica, "fonte": fonte}), encoding="utf-8")
-            env = dict(os.environ, TIMBREPRO_WASAPI="exclusivo" if int(samplerate) == 44100 else "1",
-                       PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+            env = dict(os.environ, TIMBREPRO_WASAPI="exclusivo", PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
             self.saida = ["$ " + " ".join(cmd[1:])]
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.STDOUT, env=env, text=True,
@@ -255,7 +298,15 @@ class Live:
             if linha:
                 self.saida.append(linha)
                 del self.saida[:-200]
-        self.saida.append(f"(live encerrado, código {proc.wait()})")
+                if linha.startswith("Tocar junto:"):
+                    self.t_junto = time.time()  # o stream abriu: a contagem começa agora
+                if self.junto and linha.startswith("gravação alinhada salva"):
+                    threading.Thread(target=self.parar, daemon=True).start()  # trecho acabou: encerra
+        codigo = proc.wait()
+        if codigo != 0:
+            ultima = next((l for l in reversed(self.saida) if l and not l.startswith(" ")), "erro desconhecido")
+            self.erro = _erro_legivel(ultima)
+        self.saida.append(f"(live encerrado, código {codigo})")
 
     def trocar(self, preset):
         if not self.ativo():
@@ -280,7 +331,8 @@ class Live:
         gravando = self.gravando if ativo or (self.gravando and Path(self.gravando, "saida.wav").exists()) else None
         pronta = bool(self.gravando and Path(self.gravando, "saida.wav").exists())
         return {"ativo": ativo, "preset": self.preset, "gravando": gravando, "gravacao_pronta": pronta,
-                "saida": self.saida[-40:]}
+                "junto": self.junto, "decorrido_s": time.time() - self.t_junto if ativo and self.t_junto else None,
+                "erro": self.erro, "blackbox": blackbox()["ok"], "saida": self.saida[-40:]}
 
 
 LIVE = Live()
@@ -382,6 +434,8 @@ class Painel(BaseHTTPRequestHandler):
         try:
             if url.path in ("/", "/index.html"):
                 return self._arquivo(PAGINA, "text/html; charset=utf-8")
+            if url.path == "/completo":
+                return self._arquivo(PAGINA_COMPLETA, "text/html; charset=utf-8")
             if url.path == "/api/estado":
                 return self._json({"musicas": estado_musicas(), "conjuntos": CONJUNTOS,
                                    "parametros": PARAM_NAMES, "live": LIVE.estado(),
