@@ -1,7 +1,9 @@
 """Stream em tempo real: guitarra → cadeia de efeitos → saída."""
 
+import json
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -16,14 +18,24 @@ class StreamStats:
     worst_s: float = 0.0
 
 
-def make_callback(process, stats):
-    """Monta o callback de áudio em torno de `process`, um bloco mono por chamada."""
+def make_callback(process, stats, junto=None):
+    """Monta o callback de áudio em torno de `process`, um bloco mono por chamada.
+
+    Com `junto` ({"j": TocarJunto ou None}), a trilha da música sai misturada e a gravação fica
+    alinhada a ela. É um dicionário porque o TocarJunto só nasce depois do stream aberto, quando a
+    latência informada pelo driver já é conhecida.
+    """
 
     def callback(indata, outdata, frames, time_info, status):
         start = time.perf_counter()
         if status:
             stats.xruns += 1
-        outdata[:] = process(indata[:, 0].astype(np.float64))[:, np.newaxis]
+        x = indata[:, 0].astype(np.float64)
+        y = process(x)
+        j = junto["j"] if junto else None
+        if j is not None:
+            y = np.clip(y + j.bloco(x, y), -1, 1)
+        outdata[:] = y[:, np.newaxis]
         stats.blocks += 1
         stats.worst_s = max(stats.worst_s, time.perf_counter() - start)
 
@@ -31,12 +43,16 @@ def make_callback(process, stats):
 
 
 def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAMPLE_RATE,
-        gate_db=-50.0, grava=None):
+        gate_db=-50.0, grava=None, junto=None, latencia_ms=None, acomp_db=-6.0, info=None):
     """Abre o stream e aceita trocas de preset pelo terminal até receber Enter vazio.
 
     `input_gain_db` multiplica a entrada antes da cadeia (ver calibracao.py). `gate_db` é o limiar
     do noise gate, aplicado depois do ganho e antes do drive; None desliga o gate. Com `grava`
     (uma pasta), a entrada crua e a saída processada vão para entrada.wav e saida.wav no fim.
+
+    Com `junto` (o WAV de um trecho de música), toca uma contagem e o trecho no fone e grava em
+    `grava` a guitarra alinhada com ele, descontando `latencia_ms` (ida e volta; padrão: a que o
+    driver informa). Os arquivos saem assim que o trecho termina, sem precisar parar o live.
     """
     from timbrepro.gate import NoiseGate
 
@@ -49,7 +65,13 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
     gate = NoiseGate(gate_db, sr=sr) if gate_db is not None else None
     entrada = (lambda x: gate.process(x * ganho)) if gate else (lambda x: x * ganho)
     process = entrada if bypass else (lambda x: chain.process(entrada(x)))
-    if grava:
+    tocar_junto = None
+    if junto:
+        from timbrepro.junto import TocarJunto, carrega_trecho
+        if not grava:
+            raise ValueError("tocar junto precisa de --grava PASTA")
+        acomp = carrega_trecho(junto, sr)
+    elif grava:
         blocos_in, blocos_out, sem_gravar = [], [], process
 
         def process(x):
@@ -58,10 +80,22 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
             blocos_out.append(np.array(y, dtype=np.float64))
             return y
 
+    caixa = {"j": None}
+    callback = make_callback(process, stats, caixa if junto else None)
+
     with sd.Stream(samplerate=sr, blocksize=block_size, device=device,
                    channels=(1, 2), dtype="float32", latency="low",
-                   callback=make_callback(process, stats)) as stream:
+                   callback=callback) as stream:
         latency_ms = sum(stream.latency) * 1000
+        if junto:
+            lat = latency_ms if latencia_ms is None else latencia_ms
+            pedido = Path(grava) / "pedido.json"
+            extra = json.loads(pedido.read_text(encoding="utf-8")) if pedido.exists() else {}
+            tocar_junto = TocarJunto(acomp, sr, grava, lat, acomp_db,
+                                     info=dict(info or {}, **extra, preset=str(preset), trecho=str(junto)))
+            tocar_junto.salvar_quando_pronto()
+            caixa["j"] = tocar_junto
+            print(f"Tocar junto: contagem de 4 e {len(acomp) / sr:.0f} s de música; latência descontada {lat:.1f} ms")
         print(f"Rodando: {sr} Hz, bloco de {block_size} amostras, latência reportada {latency_ms:.1f} ms, "
               f"ganho de entrada {input_gain_db:+.1f} dB, "
               + (f"noise gate em {gate_db:.0f} dBFS" if gate else "sem noise gate"))
@@ -75,7 +109,16 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
     budget_ms = block_size / sr * 1000
     print(f"{stats.blocks} blocos, {stats.xruns} xruns, "
           f"pior bloco {stats.worst_s * 1000:.2f} ms (limite {budget_ms:.2f} ms)")
-    if grava and blocos_in:
+    if tocar_junto is not None and tocar_junto._in:
+        if tocar_junto.pronto.is_set():  # a thread já está gravando: espera ela terminar
+            for _ in range(100):
+                if tocar_junto.salvo:
+                    break
+                time.sleep(0.1)
+        else:
+            tocar_junto.salvar()  # parou antes do fim do trecho: grava o que deu
+            print(f"gravação (incompleta) salva em {tocar_junto.pasta}")
+    if grava and not junto and blocos_in:
         import soundfile as sf
         from pathlib import Path
         pasta = Path(grava)

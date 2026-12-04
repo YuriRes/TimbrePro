@@ -41,7 +41,8 @@ def cmd_live(args):
     from timbrepro.live import run
 
     run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args), args.samplerate,
-        gate_db=None if args.no_gate else args.gate_db, grava=args.grava)
+        gate_db=None if args.no_gate else args.gate_db, grava=args.grava, junto=args.junto,
+        latencia_ms=args.latencia_ms, acomp_db=args.acomp_db)
 
 
 def cmd_painel(args):
@@ -268,6 +269,10 @@ def main():
                       help="limiar do noise gate em dBFS, depois do ganho de entrada (padrão -50)")
     live.add_argument("--no-gate", action="store_true", help="desliga o noise gate")
     live.add_argument("--grava", help="pasta onde salvar entrada.wav e saida.wav ao sair")
+    live.add_argument("--junto", help="WAV de um trecho de música: contagem, o trecho no fone e gravação alinhada (com --grava)")
+    live.add_argument("--latencia-ms", type=float,
+                      help="latência de ida e volta descontada no --junto; padrão: a informada pelo driver")
+    live.add_argument("--acomp-db", type=float, default=-6.0, help="volume do trecho no fone, em dB")
     live.set_defaults(func=cmd_live)
 
     painel = commands.add_parser("painel", help="painel no navegador: músicas, presets, live e música nova")

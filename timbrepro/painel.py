@@ -130,7 +130,18 @@ def _audio(nome, tipo, conjunto=None):
             sf.write(destino, (seco * (0.5 / max(np.abs(seco).max(), 1e-9))).astype(np.float32),
                      SAMPLE_RATE, subtype="PCM_16")
         return destino
-    origem = _musicas()[nome] if tipo == "mix" else _stem(nome)
+    if tipo == "gravacao":
+        pasta = GRAVACOES / Path(conjunto or "").name
+        arq = pasta / "saida.wav"
+        if not arq.exists():
+            raise FileNotFoundError(f"gravação {conjunto} não encontrada")
+        return arq
+    if tipo == "gravacao_mix":
+        arq = GRAVACOES / Path(conjunto or "").name / "mix.wav"
+        if not arq.exists():
+            raise FileNotFoundError(f"gravação {conjunto} não encontrada")
+        return arq
+    origem = {"mix": _musicas()[nome], "guitarra": _stem(nome), "acomp": _stem(nome).with_name("no_guitar.wav")}[tipo]
     if not Path(origem).exists():
         raise FileNotFoundError(f"{origem} não existe")
     inicio_s = _inicio_trecho(nome)
@@ -157,6 +168,21 @@ def _onda(caminho, pontos=900):
             "ltas": np.round(ltas(x), 2).tolist(), "duracao": len(x) / SAMPLE_RATE}
 
 
+def _gravacoes(nome):
+    """Gravações de tocar junto desta música, da mais nova para a mais antiga."""
+    if not GRAVACOES.exists():
+        return []
+    achadas = []
+    for pasta in sorted(GRAVACOES.iterdir(), reverse=True):
+        info = pasta / "info.json"
+        if (pasta / "saida.wav").exists() and info.exists():
+            dados = json.loads(info.read_text(encoding="utf-8"))
+            if dados.get("musica") == nome:
+                achadas.append({"pasta": pasta.name, "preset": Path(dados.get("preset", "")).parent.name,
+                                "fonte": dados.get("fonte"), "latencia_ms": dados.get("latencia_ms")})
+    return achadas
+
+
 def estado_musicas():
     lista = []
     for nome, caminho in _musicas().items():
@@ -166,7 +192,7 @@ def estado_musicas():
             if p:
                 presets[conjunto] = {"params": _ler_preset(p), "arquivo": str(p)}
         tem_stem = _stem(nome).exists()
-        lista.append({"nome": nome, "arquivo": str(caminho), "tem_stem": tem_stem,
+        lista.append({"nome": nome, "arquivo": str(caminho), "tem_stem": tem_stem, "gravacoes": _gravacoes(nome),
                       "inicio_s": _inicio_trecho(nome) if tem_stem else 0.0,
                       "presets": presets, "chaves": _chaves(nome)})
     return lista
@@ -188,7 +214,8 @@ class Live:
         return self.proc is not None and self.proc.poll() is None
 
     def iniciar(self, preset, device="20,19", samplerate=44100, bloco=256, gate_db=-50.0,
-                sem_gate=False, ganho_db=None, bypass=False, gravar=False, musica=""):
+                sem_gate=False, ganho_db=None, bypass=False, gravar=False, musica="",
+                junto=False, fonte="acomp", latencia_ms=None, acomp_db=-6.0):
         with self._trava:
             if self.ativo():
                 raise RuntimeError("o live já está rodando")
@@ -200,10 +227,17 @@ class Live:
                 cmd += ["--input-gain-db", str(float(ganho_db))]
             if bypass:
                 cmd += ["--bypass"]
-            if gravar:
+            if gravar or junto:
                 pasta = GRAVACOES / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{musica or Path(preset).stem}"
                 cmd += ["--grava", str(pasta)]
                 self.gravando = str(pasta.resolve())
+            if junto:
+                trecho = _audio(musica, "acomp" if fonte == "acomp" else "mix")
+                cmd += ["--junto", str(trecho), "--acomp-db", str(float(acomp_db))]
+                if latencia_ms not in (None, ""):
+                    cmd += ["--latencia-ms", str(float(latencia_ms))]
+                pasta.mkdir(parents=True, exist_ok=True)
+                (pasta / "pedido.json").write_text(json.dumps({"musica": musica, "fonte": fonte}), encoding="utf-8")
             env = dict(os.environ, TIMBREPRO_WASAPI="exclusivo" if int(samplerate) == 44100 else "1",
                        PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
             self.saida = ["$ " + " ".join(cmd[1:])]
@@ -242,7 +276,9 @@ class Live:
     def estado(self):
         ativo = self.ativo()
         gravando = self.gravando if ativo or (self.gravando and Path(self.gravando, "saida.wav").exists()) else None
-        return {"ativo": ativo, "preset": self.preset, "gravando": gravando, "saida": self.saida[-40:]}
+        pronta = bool(self.gravando and Path(self.gravando, "saida.wav").exists())
+        return {"ativo": ativo, "preset": self.preset, "gravando": gravando, "gravacao_pronta": pronta,
+                "saida": self.saida[-40:]}
 
 
 LIVE = Live()
