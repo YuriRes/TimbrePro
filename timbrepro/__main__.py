@@ -40,7 +40,8 @@ def _ganho_entrada(args):
 def cmd_live(args):
     from timbrepro.live import run
 
-    run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args), args.samplerate)
+    run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args), args.samplerate,
+        gate_db=None if args.no_gate else args.gate_db, grava=args.grava)
 
 
 def cmd_calibrate(args):
@@ -257,6 +258,10 @@ def main():
                       help="taxa do stream; 44100 para a WASAPI exclusiva de interfaces presas em 44,1 kHz")
     live.add_argument("--input-gain-db", type=float,
                       help="ganho na entrada, antes da cadeia; padrão: o do último calibrate")
+    live.add_argument("--gate-db", type=float, default=-50.0,
+                      help="limiar do noise gate em dBFS, depois do ganho de entrada (padrão -50)")
+    live.add_argument("--no-gate", action="store_true", help="desliga o noise gate")
+    live.add_argument("--grava", help="pasta onde salvar entrada.wav e saida.wav ao sair")
     live.set_defaults(func=cmd_live)
 
     calib = commands.add_parser("calibrate",

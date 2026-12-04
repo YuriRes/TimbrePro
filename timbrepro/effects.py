@@ -159,6 +159,9 @@ class _Comb:
         self._zi = np.zeros(1)
 
     def process(self, x, feedback):
+        n = len(self._buffer)
+        if len(x) > n:  # mesmo cuidado do _Allpass
+            return np.concatenate([self.process(x[i:i + n], feedback) for i in range(0, len(x), n)])
         index = (self._position + np.arange(len(x))) % len(self._buffer)
         delayed = self._buffer[index]
         damped, self._zi = lfilter(self._b, self._a, delayed, zi=self._zi)
@@ -176,6 +179,11 @@ class _Allpass:
         self._gain = gain
 
     def process(self, x):
+        # Um trecho maior que o buffer leria amostras que ele mesmo ainda vai escrever: a 44,1 kHz
+        # o último passa-tudo tem 236 amostras, menos que o bloco de 256, e isso virava ruído.
+        n = len(self._buffer)
+        if len(x) > n:
+            return np.concatenate([self.process(x[i:i + n]) for i in range(0, len(x), n)])
         index = (self._position + np.arange(len(x))) % len(self._buffer)
         delayed = self._buffer[index]
         v = x + self._gain * delayed
@@ -188,7 +196,8 @@ class Reverb:
     """Freeverb mono: 8 pentes em paralelo seguidos de 4 passa-tudo em série."""
 
     # Afinações do Freeverb, em amostras a 44,1 kHz. O último passa-tudo era 225; com 236
-    # ele tem 257 amostras a 48 kHz e continua maior que BLOCK_SIZE.
+    # ele tem 257 amostras a 48 kHz e continua maior que BLOCK_SIZE. A 44,1 kHz fica menor, e
+    # por isso _Allpass e _Comb dividem trechos maiores que o próprio buffer.
     COMBS = (1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617)
     ALLPASSES = (556, 441, 341, 236)
     DAMPING = 0.2
