@@ -58,9 +58,11 @@ def resolve_device(device, devices, hostapis, api=None):
     for parte, canal in zip(partes, canais):
         lado = "entrada" if canal == canais[0] else "saída"
         if isinstance(parte, int):
-            if api and api not in nome_api(devices[parte]):
-                raise ValueError(f"dispositivo {parte} ({devices[parte]['name']}) não é {api}; "
-                                 f"use o nome, por exemplo USB-Audio")
+            d = devices[parte]
+            if (api and api not in nome_api(d)) or d[canal] == 0:
+                raise ValueError(f"dispositivo {parte} ({d['name']}, {nome_api(d)}) não serve de {lado}"
+                                 + (f" em {api}" if api else "")
+                                 + "; os números mudam quando outro fone é ligado, use o nome: USB-Audio")
             saida.append(parte)
             continue
         achados = [i for i, d in enumerate(devices)
@@ -89,8 +91,8 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
     # Importado aqui para o resto do pacote funcionar sem PortAudio.
     import sounddevice as sd
 
-    extra = sd.default.extra_settings  # par (entrada, saída) do sounddevice
-    wasapi = any(isinstance(e, sd.WasapiSettings) for e in (extra if hasattr(extra, "__iter__") else [extra]))
+    extra = sd.default.extra_settings  # par (entrada, saída) do sounddevice: indexa, não itera
+    wasapi = any(isinstance(extra[i], sd.WasapiSettings) for i in (0, 1))
     device = resolve_device(device, sd.query_devices(), sd.query_hostapis(),
                             "WASAPI" if wasapi else None)
     if device is not None:

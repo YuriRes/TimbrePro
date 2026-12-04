@@ -19,7 +19,7 @@ def test_nome_acha_entrada_e_saida_na_api():
 
 def test_numero_de_outra_api_vira_erro_claro():
     assert resolve_device((4, 3), DEVS, APIS, "WASAPI") == (4, 3)
-    with pytest.raises(ValueError, match="não é WASAPI"):
+    with pytest.raises(ValueError, match="não serve de entrada em WASAPI"):
         resolve_device((0, 2), DEVS, APIS, "WASAPI")
 
 

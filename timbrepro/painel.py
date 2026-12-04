@@ -220,6 +220,8 @@ class Live:
             if self.ativo():
                 raise RuntimeError("o live já está rodando")
             self.gravando = None
+            if str(device).strip() in ("", "20,19"):  # vazio ou o número antigo que o navegador guardou
+                device = "USB-Audio"
             cmd = [sys.executable, "-m", "timbrepro", "live", "--preset", str(preset),
                    "--device", str(device), "--samplerate", str(int(samplerate)), "--block", str(int(bloco))]
             cmd += ["--no-gate"] if sem_gate else ["--gate-db", str(float(gate_db))]
