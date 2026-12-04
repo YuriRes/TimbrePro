@@ -43,12 +43,30 @@
   .grav:first-of-type { border-top:0; margin-top:0; padding-top:0; }
   .grav h3 { font-size:14px; margin:0 0 4px; font-weight:600; }
   .vazio { color:var(--muted); }
+  .itens { list-style:none; padding:0; margin:12px 0 0; }
+  .itens li { padding:8px 0; border-top:1px solid var(--line); display:grid; grid-template-columns:22px 1fr; gap:4px 8px; }
+  .itens li::before { content:"●"; color:var(--verde); } .itens li.mal::before { color:var(--verm); }
+  .itens small { grid-column:2; color:var(--muted); } .itens em { grid-column:2; color:var(--verm); font-style:normal; font-size:14px; }
+  .medidor { height:14px; border-radius:7px; background:var(--trilho); overflow:hidden; margin-top:8px; }
+  .medidor i { display:block; height:100%; width:0; background:var(--verde); transition:width .1s linear; }
+  .fase { font-size:18px; font-weight:600; margin-top:12px; }
+  .pergunta { margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .pergunta .bt { flex:0; min-width:90px; padding:8px 16px; font-size:15px; }
+  .resumo { margin-top:12px; font-weight:600; } .resumo.ok { color:var(--verde); } .resumo.mal { color:var(--verm); }
+  a.link { color:var(--azul); font-size:13px; cursor:pointer; }
   footer { text-align:center; font-size:13px; color:var(--muted); } footer a { color:var(--azul); }
 </style>
 </head>
 <body>
 <main>
   <header><h1>TimbrePro</h1><span id="bb" class="chip">procurando a Blackbox…</span></header>
+
+  <section>
+    <h2>0 · Verificar a Blackbox</h2>
+    <p class="vazio" style="margin:0 0 12px">Antes de tocar: confere a conexão, o modo exclusivo a 44,1 kHz, o chiado (e ajusta o noise gate), o sinal da guitarra, a latência e o fone. Leva uns 6 segundos.</p>
+    <button class="bt prim" id="verificar" style="flex:0">Verificar</button>
+    <div id="verif"></div>
+  </section>
 
   <section>
     <h2>1 · Música</h2>
@@ -74,6 +92,8 @@
       <button class="bt" id="parar" disabled>■ Parar</button>
     </div>
     <label class="op"><input type="checkbox" id="gravarLivre"> gravar também quando toco livre</label>
+    <label class="op" style="margin-left:18px"><input type="checkbox" id="gate" checked> noise gate (desmarque se cortar o fim das notas)</label>
+    <div id="semVerif" class="vazio" style="margin-top:10px;font-size:14px"></div>
     <div class="status" id="status"><b>Parado</b><span class="vazio">Escolha a música e o preset e toque. No "tocar junto" vêm 4 cliques e depois os 20 s da música sem a guitarra no fone.</span></div>
   </section>
 
@@ -88,7 +108,7 @@
 const $ = id => document.getElementById(id);
 const NOMES = { cp3_delay_limitado: "CP3, delay limitado", cp3: "CP3 original", cp2: "CP2" };
 const CONTAGEM_S = 2, TRECHO_S = 20;
-let musicas = [], atual = null, conjunto = "cp3_delay_limitado", live = {}, ultimaPronta = false;
+let forcar = false, musicas = [], atual = null, conjunto = "cp3_delay_limitado", live = {}, ultimaPronta = false;
 
 const bonito = n => n.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 const url = (tipo, extra = "") => `/audio?musica=${encodeURIComponent(atual.nome)}&tipo=${tipo}${extra}`;
@@ -183,7 +203,12 @@ function desenhaLive() {
     bb.textContent = live.blackbox ? "Blackbox conectada" : "Blackbox não encontrada";
     bb.className = "chip " + (live.blackbox ? "ok" : "mal");
   }
-  $("livre").disabled = $("junto").disabled = !!live.ativo || live.blackbox === false;
+  desenhaVerif(live.verificacao || {});
+  const v = live.verificacao || {}, liberado = v.aprovado || forcar;
+  $("livre").disabled = $("junto").disabled = !!live.ativo || live.blackbox === false || !liberado || v.rodando;
+  $("verificar").disabled = !!live.ativo || v.rodando;
+  $("semVerif").innerHTML = liberado || live.ativo ? "" : `Rode a verificação (seção 0) para liberar. <a class="link" id="forcar">Tocar sem verificar</a>`;
+  if ($("forcar")) $("forcar").onclick = () => { forcar = true; desenhaLive(); };
   $("parar").disabled = !live.ativo;
   const s = $("status"), nome = live.preset ? (NOMES[live.preset.split(/[\\/]/).slice(-2)[0]] || "") : "";
   if (live.ativo && live.junto) {
@@ -210,7 +235,7 @@ function desenhaLive() {
 async function iniciar(junto) {
   try {
     $("status").innerHTML = `<b>Abrindo a Blackbox…</b>`;
-    live = await api("/api/live/iniciar", { musica: atual.nome, conjunto, junto, gravar: junto || $("gravarLivre").checked });
+    live = await api("/api/live/iniciar", { musica: atual.nome, conjunto, junto, gravar: junto || $("gravarLivre").checked, gate: $("gate").checked });
     desenhaLive();
   } catch (e) { mostraErro(e); }
 }
@@ -226,9 +251,32 @@ async function recarrega() {
   desenhaTudo(); desenhaLive();
 }
 
+function desenhaVerif(v) {
+  const d = $("verif");
+  if (!v.quando) { d.innerHTML = ""; return; }
+  let h = "";
+  if (v.rodando && v.fase) {
+    const pct = v.nivel_db == null ? 0 : Math.max(0, Math.min(100, (v.nivel_db + 70) / 70 * 100));
+    h += `<div class="fase">${v.fase}</div><div class="medidor"><i style="width:${pct}%"></i></div>`
+       + `<small class="vazio">entrada: ${v.nivel_db == null ? "–" : v.nivel_db.toFixed(0) + " dBFS"}</small>`;
+  } else if (v.rodando) h += `<div class="fase">Abrindo a Blackbox…</div>`;
+  h += `<ul class="itens">` + (v.itens || []).map(i =>
+    `<li class="${i.ok ? "" : "mal"}"><span>${i.item}</span><small>${i.medido}</small>${i.ok ? "" : `<em>→ ${i.correcao}</em>`}</li>`).join("") + `</ul>`;
+  if (v.pergunta) h += `<div class="pergunta"><b>Ouviu um bipe no fone no começo?</b><button class="bt prim" id="bipeSim">Sim</button><button class="bt" id="bipeNao">Não</button></div>`;
+  if (v.erro) h += `<div class="erro">${v.erro}</div>`;
+  if (v.terminou && !v.pergunta) h += v.aprovado ? `<div class="resumo ok">✓ Tudo certo: pode tocar.</div>`
+                                                  : `<div class="resumo mal">Corrija os itens em vermelho e verifique de novo.</div>`;
+  d.innerHTML = h;
+  if ($("bipeSim")) { $("bipeSim").onclick = () => respondeBipe(true); $("bipeNao").onclick = () => respondeBipe(false); }
+}
+async function respondeBipe(ouviu) { try { live = await api("/api/verifica/bipe", { ouviu }); desenhaLive(); } catch (e) { mostraErro(e); } }
+$("verificar").onclick = async () => {
+  try { forcar = false; live = await api("/api/verifica", { liberar: true }); desenhaLive(); } catch (e) { mostraErro(e); }
+};
+
 async function vigia() {
   try { live = await api("/api/live"); desenhaLive(); } catch (e) { /* servidor fora do ar */ }
-  setTimeout(vigia, live.ativo ? 250 : 1500);
+  setTimeout(vigia, live.ativo || (live.verificacao || {}).rodando ? 200 : 1500);
 }
 recarrega().then(vigia);
 </script>

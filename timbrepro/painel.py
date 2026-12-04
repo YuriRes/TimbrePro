@@ -230,13 +230,10 @@ def blackbox():
 
 
 def _erro_legivel(linha):
-    if "-9985" in linha or "-9996" in linha or "Unanticipated host error" in linha:
-        return "A Blackbox está ocupada: feche outro programa que esteja usando o áudio dela (DAW, outro live) e tente de novo."
-    if "-9984" in linha or "-9997" in linha:
-        return "A Blackbox recusou o modo exclusivo a 44,1 kHz: no Windows, Som > USB-Audio > Avançado, deixe 44100 Hz e marque 'Permitir que aplicativos assumam o controle exclusivo'."
-    if "nenhum dispositivo" in linha:
-        return "A Blackbox (USB-Audio) não foi encontrada: confira o cabo USB."
-    return linha
+    from timbrepro.verifica import _erro_abrir
+    if "nenhum dispositivo" in linha or "não serve de" in linha:
+        return "a Blackbox (USB-Audio) não foi encontrada: confira o cabo USB e rode a verificação"
+    return _erro_abrir(linha)
 
 
 class Live:
@@ -255,20 +252,28 @@ class Live:
     def ativo(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def iniciar(self, preset, musica="", junto=False, gravar=False, fonte="acomp", acomp_db=-6.0, **_):
+    def iniciar(self, preset, musica="", junto=False, gravar=False, fonte="acomp", acomp_db=-6.0, gate=True, **_):
         """Sempre a Blackbox em WASAPI exclusivo, 44,1 kHz, bloco 256: sem campos para errar."""
         with self._trava:
             if self.ativo():
                 raise RuntimeError("o live já está rodando")
+            if VERIF.rodando():
+                raise RuntimeError("espere a verificação terminar")
             if not blackbox()["ok"]:
                 raise RuntimeError("a Blackbox (USB-Audio) não foi encontrada: confira o cabo USB")
+            from timbrepro.verifica import encerra_processos, processos_live
+            lives = processos_live()
+            encerra_processos(lives["esquecidos"])  # de um painel que caiu: só seguram a interface
+            if lives["terminal"]:
+                raise RuntimeError("tem um live aberto num terminal segurando a Blackbox: aperte Enter nele para fechar")
             self.gravando = None
             self.erro = None
             self.junto = bool(junto)
             self.t_junto = None
+            # Sem --gate-db: o live usa o gate que o verifica ajustou a partir do chiado medido.
             cmd = [sys.executable, "-m", "timbrepro", "live", "--preset", str(preset),
-                   "--device", LIVE_DEVICE, "--samplerate", str(LIVE_SR), "--block", str(LIVE_BLOCO),
-                   "--gate-db", str(LIVE_GATE_DB)]
+                   "--device", LIVE_DEVICE, "--samplerate", str(LIVE_SR), "--block", str(LIVE_BLOCO)]
+            cmd += [] if gate else ["--no-gate"]
             latencia_ms = LIVE_LATENCIA_MS
             if gravar or junto:
                 pasta = GRAVACOES / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{musica or Path(preset).stem}"
@@ -336,6 +341,66 @@ class Live:
 
 
 LIVE = Live()
+
+
+class Verificacao:
+    """`python -m timbrepro verifica --json` num processo à parte; a página acompanha os eventos."""
+
+    def __init__(self):
+        self.proc = None
+        self.eventos = []
+        self.saida_ok = None  # resposta da pessoa: ouviu o bipe?
+        self.quando = None
+
+    def rodando(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def iniciar(self, liberar=False, bipe=True):
+        if self.rodando():
+            raise RuntimeError("a verificação já está rodando")
+        if LIVE.ativo():
+            raise RuntimeError("pare o live antes de verificar: os dois não abrem a Blackbox juntos")
+        cmd = [sys.executable, "-m", "timbrepro", "verifica", "--json"]
+        cmd += ["--liberar"] if liberar else []
+        cmd += [] if bipe else ["--sem-bipe"]
+        self.eventos, self.saida_ok, self.quando = [], None if bipe else True, time.time()
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                                     text=True, encoding="utf-8", errors="replace", bufsize=1)
+        threading.Thread(target=self._ler, args=(self.proc,), daemon=True).start()
+
+    def _ler(self, proc):
+        for linha in proc.stdout:
+            linha = linha.strip()
+            if not linha:
+                continue
+            try:
+                self.eventos.append(json.loads(linha))
+            except json.JSONDecodeError:
+                self.eventos.append({"tipo": "log", "texto": linha})
+        codigo = proc.wait()
+        if not any(e.get("tipo") == "fim" for e in self.eventos):
+            erro = next((e["texto"] for e in reversed(self.eventos) if e.get("tipo") == "log"), f"código {codigo}")
+            self.eventos.append({"tipo": "fim", "ok": False, "erro": erro})
+
+    def estado(self):
+        itens = [e for e in self.eventos if e.get("tipo") == "item"]
+        perguntou = any(e.get("tipo") == "pergunta" for e in self.eventos)
+        if perguntou and self.saida_ok is not None:
+            itens.append({"item": "Saída no fone (bipe)", "ok": bool(self.saida_ok),
+                          "medido": "ouvido" if self.saida_ok else "não ouvido",
+                          "correcao": "" if self.saida_ok else "confira o fone na saída da Blackbox e o volume de fone dela"})
+        fim = next((e for e in self.eventos if e.get("tipo") == "fim"), None)
+        fase = next((e for e in reversed(self.eventos) if e.get("tipo") == "fase"), None)
+        nivel = next((e for e in reversed(self.eventos) if e.get("tipo") == "nivel"), None)
+        pergunta = perguntou and self.saida_ok is None
+        aprovado = bool(fim and fim.get("ok") and self.saida_ok)
+        return {"rodando": self.rodando(), "itens": itens, "fase": fase and fase["texto"],
+                "nivel_db": nivel and nivel["db"], "pergunta": pergunta, "erro": fim and fim.get("erro"),
+                "terminou": bool(fim), "aprovado": aprovado, "quando": self.quando}
+
+
+VERIF = Verificacao()
 
 
 # ---------------------------------------------------------------- música nova
@@ -441,7 +506,7 @@ class Painel(BaseHTTPRequestHandler):
                                    "parametros": PARAM_NAMES, "live": LIVE.estado(),
                                    "jobs": JOBS, "trecho_s": TRECHO_S})
             if url.path == "/api/live":
-                return self._json(LIVE.estado())
+                return self._json(dict(LIVE.estado(), verificacao=VERIF.estado()))
             if url.path == "/audio":
                 return self._arquivo(_audio(q["musica"], q["tipo"], q.get("conjunto")), "audio/wav")
             if url.path == "/api/onda":
@@ -467,14 +532,38 @@ class Painel(BaseHTTPRequestHandler):
                 LIVE.trocar(_preset_path(dados["musica"], dados["conjunto"]))
             elif url.path == "/api/live/parar":
                 LIVE.parar()
+            elif url.path == "/api/verifica":
+                VERIF.iniciar(liberar=bool(dados.get("liberar")), bipe=dados.get("bipe", True))
+            elif url.path == "/api/verifica/bipe":
+                VERIF.saida_ok = bool(dados.get("ouviu"))
             else:
                 return self._json({"erro": "não encontrado"}, 404)
-            return self._json(LIVE.estado())
+            return self._json(dict(LIVE.estado(), verificacao=VERIF.estado()))
         except Exception as erro:
-            return self._json({"erro": f"{type(erro).__name__}: {erro}"}, 400)
+            return self._json({"erro": f"{erro}"}, 400)
+
+
+def _preenche_niveis():
+    """Calcula aqui, fora do processo do live, o ganho que iguala o volume de cada preset."""
+    from timbrepro.live import ganho_do_preset
+    for nome in _musicas():
+        for conjunto in CONJUNTOS:
+            p = _preset_path(nome, conjunto)
+            if p:
+                try:
+                    ganho_do_preset(p, LIVE_SR)
+                except Exception:
+                    traceback.print_exc()
 
 
 def servir(porta=8765, abrir=True):
+    from timbrepro.verifica import encerra_processos, processos_live
+
+    esquecidos = processos_live()["esquecidos"]
+    if esquecidos:  # um painel que caiu deixa o live segurando a Blackbox em modo exclusivo
+        encerra_processos(esquecidos)
+        print(f"Encerrei {len(esquecidos)} live(s) esquecido(s) que seguravam a interface")
+    threading.Thread(target=_preenche_niveis, daemon=True).start()
     servidor = ThreadingHTTPServer(("127.0.0.1", porta), Painel)
     endereco = f"http://localhost:{porta}"
     print(f"Painel do TimbrePro em {endereco} (Ctrl+C para sair)")

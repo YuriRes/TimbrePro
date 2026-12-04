@@ -1,6 +1,7 @@
 """Linha de comando: python -m timbrepro {render,live,painel,calibrate,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real,avalia-cp3}."""
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -41,8 +42,29 @@ def cmd_live(args):
     from timbrepro.live import run
 
     run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args), args.samplerate,
-        gate_db=None if args.no_gate else args.gate_db, grava=args.grava, junto=args.junto,
-        latencia_ms=args.latencia_ms, acomp_db=args.acomp_db)
+        gate_db=None if args.no_gate else _gate(args), grava=args.grava, junto=args.junto,
+        latencia_ms=args.latencia_ms, acomp_db=args.acomp_db, nivelar=not args.sem_nivelar)
+
+
+def _gate(args):
+    """--gate-db, ou (abre, fecha) ajustados pelo último `verifica` a partir do chiado, ou -48.
+
+    Os limiares são em dBFS da entrada crua, antes do ganho de entrada.
+    """
+    if args.gate_db is not None:
+        return args.gate_db
+    from timbrepro.calibracao import ARQUIVO
+    if ARQUIVO.exists():
+        dados = json.loads(ARQUIVO.read_text(encoding="utf-8"))
+        if "gate_abre_db" in dados:
+            return (float(dados["gate_abre_db"]), float(dados["gate_fecha_db"]))
+    return -48.0
+
+
+def cmd_verifica(args):
+    from timbrepro.verifica import main as verifica
+
+    sys.exit(verifica(args))
 
 
 def cmd_painel(args):
@@ -265,9 +287,12 @@ def main():
                       help="taxa do stream; 44100 para a WASAPI exclusiva de interfaces presas em 44,1 kHz")
     live.add_argument("--input-gain-db", type=float,
                       help="ganho na entrada, antes da cadeia; padrão: o do último calibrate")
-    live.add_argument("--gate-db", type=float, default=-50.0,
-                      help="limiar do noise gate em dBFS, depois do ganho de entrada (padrão -50)")
+    live.add_argument("--gate-db", type=float, default=None,
+                      help="limiar do noise gate em dBFS, depois do ganho de entrada "
+                           "(padrão: o ajustado pelo verifica, ou -50)")
     live.add_argument("--no-gate", action="store_true", help="desliga o noise gate")
+    live.add_argument("--sem-nivelar", action="store_true",
+                      help="não iguala o volume de saída entre presets (padrão: iguala a -18 dBFS)")
     live.add_argument("--grava", help="pasta onde salvar entrada.wav e saida.wav ao sair")
     live.add_argument("--junto", help="WAV de um trecho de música: contagem, o trecho no fone e gravação alinhada (com --grava)")
     live.add_argument("--latencia-ms", type=float,
@@ -279,6 +304,12 @@ def main():
     painel.add_argument("--porta", type=int, default=8765)
     painel.add_argument("--sem-navegador", action="store_true", help="não abre o navegador sozinho")
     painel.set_defaults(func=cmd_painel)
+
+    verif = commands.add_parser("verifica", help="confere a Blackbox antes de tocar: conexão, modo exclusivo, chiado, sinal e latência")
+    verif.add_argument("--sem-bipe", action="store_true", help="não toca o bipe de teste no fone")
+    verif.add_argument("--liberar", action="store_true", help="encerra lives esquecidos que seguram a interface")
+    verif.add_argument("--json", action="store_true", help="um evento JSON por linha (o painel usa)")
+    verif.set_defaults(func=cmd_verifica)
 
     calib = commands.add_parser("calibrate",
                                 help="mede o nível da guitarra e sugere o ganho de entrada do live")

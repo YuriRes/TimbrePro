@@ -54,6 +54,7 @@ def _sd_falso(blocos):
 def test_tocar_junto_pelo_caminho_do_painel(tmp_path, monkeypatch):
     sd = _sd_falso(0)
     monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    monkeypatch.setattr(live, "CACHE_NIVEIS", tmp_path / "niveis.json")
     trecho = tmp_path / "trecho.wav"
     sf.write(trecho, 0.1 * np.sin(np.arange(SR // 2) / 10), SR)
     pasta = tmp_path / "grav"

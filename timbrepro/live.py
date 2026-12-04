@@ -74,20 +74,121 @@ def resolve_device(device, devices, hostapis, api=None):
     return tuple(saida)
 
 
+NIVEL_ALVO_DB = -18.0  # RMS ativo da saída com o DI de referência, para todo preset soar no mesmo volume
+NIVEL_LIMITE_DB = 12.0
+
+
+DI_REFERENCIA = Path("data/di/idmt/idmt_d4_careersg_fast_classical_1_80BPM.flac")
+_REFERENCIAS = {}
+
+
+def referencia_nivel(sr=SAMPLE_RATE):
+    """10 s de DI de verdade no nível do treino (o sintético, se o arquivo não estiver aqui)."""
+    if sr not in _REFERENCIAS:
+        from timbrepro.prepare import normalize_level
+        if DI_REFERENCIA.exists():
+            from math import gcd
+
+            from scipy.signal import resample_poly
+
+            from timbrepro.audio import read_mono
+            x = read_mono(DI_REFERENCIA)[:10 * SAMPLE_RATE]
+            g = gcd(int(sr), SAMPLE_RATE)
+            x = resample_poly(x, int(sr) // g, SAMPLE_RATE // g) if sr != SAMPLE_RATE else x
+        else:
+            from timbrepro.synth import synth_di
+            x = synth_di(sr=sr)
+        _REFERENCIAS[sr] = normalize_level(x)[0]
+    return _REFERENCIAS[sr]
+
+
+def ganho_nivelado(params, sr=SAMPLE_RATE):
+    """Ganho de saída que leva o preset a NIVEL_ALVO_DB com um DI no nível do treino.
+
+    Sem isto, a saída dos presets do CP3 ia de pico 0,14 (Meu Erro) a 1,04 (Paranoid) com a mesma
+    guitarra: 17 dB de diferença ao trocar de música.
+    """
+    from timbrepro.prepare import active_rms_db
+
+    rms = active_rms_db(FxChain(params, sr).process(referencia_nivel(sr)), sr)
+    if not np.isfinite(rms):
+        return 1.0
+    return float(10 ** (np.clip(NIVEL_ALVO_DB - rms, -NIVEL_LIMITE_DB, NIVEL_LIMITE_DB) / 20))
+
+
+CACHE_NIVEIS = Path("results/painel/niveis.json")
+
+
+def ganho_do_preset(caminho, sr=SAMPLE_RATE):
+    """ganho_nivelado com cache em disco, chave caminho + data do arquivo + taxa.
+
+    Renderizar 10 s leva meio segundo de CPU: no meio do live isso disputaria o GIL com o callback
+    de áudio na troca de preset. O painel preenche o cache ao subir; o live quase sempre só lê.
+    """
+    caminho = Path(caminho)
+    chave = f"{caminho.resolve()}|{caminho.stat().st_mtime_ns}|{int(sr)}"
+    try:
+        cache = json.loads(CACHE_NIVEIS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cache = {}
+    if chave not in cache:
+        cache[chave] = ganho_nivelado(load_preset(caminho), sr)
+        CACHE_NIVEIS.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_NIVEIS.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+    return float(cache[chave])
+
+
+class Nivel:
+    """Ganho de saída que anda em rampa até `alvo` a cada bloco, para a troca não estalar."""
+
+    def __init__(self, ganho):
+        self.alvo = self._atual = float(ganho)
+
+    def process(self, y):
+        inicio, self._atual = self._atual, self.alvo
+        if inicio == self.alvo:
+            return y * self.alvo
+        return y * (inicio + (self.alvo - inicio) * np.arange(1, len(y) + 1) / len(y))
+
+
+def monta_processo(params, sr=SAMPLE_RATE, input_gain_db=0.0, gate_db=-48.0, nivelar=True, bypass=False):
+    """O processamento do live, bloco a bloco: ganho → gate → cadeia → nível → limite em ±1.
+
+    Fica fora de `run` para o teste rodar exatamente o mesmo caminho offline.
+    Devolve (process, chain, nivel, gate).
+    """
+    from timbrepro.gate import NoiseGate
+
+    chain = FxChain(params, sr)
+    # nivelar: True calcula aqui, False desliga, um número é o ganho já calculado (do cache).
+    nivel = Nivel(ganho_nivelado(params, sr) if nivelar is True
+                  else 1.0 if nivelar is False else float(nivelar))
+    ganho = 10 ** (input_gain_db / 20)
+    abre, fecha = (gate_db if isinstance(gate_db, (tuple, list)) else (gate_db, None))
+    gate = NoiseGate(abre, fecha, sr=sr) if gate_db is not None else None
+    # O gate decide pela entrada crua e atenua o sinal já com ganho.
+    entrada = (lambda x: gate.process(x * ganho, detect=x)) if gate else (lambda x: x * ganho)
+    if bypass:
+        return entrada, chain, nivel, gate
+    return (lambda x: np.clip(nivel.process(chain.process(entrada(x))), -1, 1)), chain, nivel, gate
+
+
 def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAMPLE_RATE,
-        gate_db=-50.0, grava=None, junto=None, latencia_ms=None, acomp_db=-6.0, info=None):
+        gate_db=-48.0, grava=None, junto=None, latencia_ms=None, acomp_db=-6.0, info=None,
+        nivelar=True):
     """Abre o stream e aceita trocas de preset pelo terminal até receber Enter vazio.
 
     `input_gain_db` multiplica a entrada antes da cadeia (ver calibracao.py). `gate_db` é o limiar
-    do noise gate, aplicado depois do ganho e antes do drive; None desliga o gate. Com `grava`
+    de abertura do noise gate em dBFS da entrada crua, antes do ganho (fecha 6 dB abaixo, ou em
+    gate_db[1] se vier um par); atua antes do drive. None desliga o gate. Com `grava`
     (uma pasta), a entrada crua e a saída processada vão para entrada.wav e saida.wav no fim.
 
     Com `junto` (o WAV de um trecho de música), toca uma contagem e o trecho no fone e grava em
     `grava` a guitarra alinhada com ele, descontando `latencia_ms` (ida e volta; padrão: a que o
     driver informa). Os arquivos saem assim que o trecho termina, sem precisar parar o live.
-    """
-    from timbrepro.gate import NoiseGate
 
+    `nivelar` iguala o volume de saída entre presets (ver ganho_nivelado).
+    """
     # Importado aqui para o resto do pacote funcionar sem PortAudio.
     import sounddevice as sd
 
@@ -98,12 +199,9 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
     if device is not None:
         nomes = sd.query_devices()
         print(f"Entrada {device[0]}: {nomes[device[0]]['name']} | saída {device[1]}: {nomes[device[1]]['name']}")
-    chain = FxChain(load_preset(preset), sr)
+    process, chain, nivel, gate = monta_processo(load_preset(preset), sr, input_gain_db, gate_db,
+                                                  ganho_do_preset(preset, sr) if nivelar else False, bypass)
     stats = StreamStats()
-    ganho = 10 ** (input_gain_db / 20)
-    gate = NoiseGate(gate_db, sr=sr) if gate_db is not None else None
-    entrada = (lambda x: gate.process(x * ganho)) if gate else (lambda x: x * ganho)
-    process = entrada if bypass else (lambda x: chain.process(entrada(x)))
     tocar_junto = None
     if junto:
         from timbrepro.junto import TocarJunto, carrega_trecho
@@ -129,19 +227,23 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
         if junto:
             lat = latency_ms if latencia_ms is None else latencia_ms
             pedido = Path(grava) / "pedido.json"
-            extra = json.loads(pedido.read_text(encoding="utf-8")) if pedido.exists() else {}
+            do_painel = json.loads(pedido.read_text(encoding="utf-8")) if pedido.exists() else {}
             tocar_junto = TocarJunto(acomp, sr, grava, lat, acomp_db,
-                                     info=dict(info or {}, **extra, preset=str(preset), trecho=str(junto)))
+                                     info=dict(info or {}, **do_painel, preset=str(preset), trecho=str(junto)))
             tocar_junto.salvar_quando_pronto()
             caixa["j"] = tocar_junto
             print(f"Tocar junto: contagem de 4 e {len(acomp) / sr:.0f} s de música; latência descontada {lat:.1f} ms")
         print(f"Rodando: {sr} Hz, bloco de {block_size} amostras, latência reportada {latency_ms:.1f} ms, "
               f"ganho de entrada {input_gain_db:+.1f} dB, "
-              + (f"noise gate em {gate_db:.0f} dBFS" if gate else "sem noise gate"))
+              + (f"noise gate abre em {gate.open_db:.0f} e fecha em {gate.close_db:.0f} dBFS da entrada crua"
+                 if gate else "sem noise gate"))
         print("Digite o caminho de um preset para trocar, ou Enter para sair.")
         while path := input("preset> ").strip():
             try:
-                chain.set_params(load_preset(path))
+                novo = load_preset(path)
+                alvo = ganho_do_preset(path, sr) if nivelar else 1.0  # do cache que o painel preenche
+                chain.set_params(novo)
+                nivel.alvo = alvo
             except (OSError, ValueError, KeyError) as error:
                 print(f"Preset não carregado: {error}")
 
@@ -164,5 +266,6 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
         sf.write(pasta / "entrada.wav", np.concatenate(blocos_in), sr, subtype="FLOAT")
         sf.write(pasta / "saida.wav", np.concatenate(blocos_out), sr, subtype="FLOAT")
         print(f"gravado em {pasta}: entrada.wav (crua) e saida.wav (processada)")
-    if gate and gate.blocks:
-        print(f"noise gate fechado em {100 * gate.blocks_closed / gate.blocks:.0f}% dos blocos")
+    if gate and gate.samples:
+        print(f"noise gate aberto em {100 * gate.samples_open / gate.samples:.0f}% do tempo, "
+              f"{gate.transitions} aberturas e fechamentos")
