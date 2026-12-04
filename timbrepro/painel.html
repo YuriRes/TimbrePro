@@ -106,6 +106,8 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
+// Só reescreve se mudou: a página atualiza a cada 200 ms e um clique não pode cair numa troca.
+const poe = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };
 const NOMES = { cp3_delay_limitado: "CP3, delay limitado", cp3: "CP3 original", cp2: "CP2" };
 const CONTAGEM_S = 2, TRECHO_S = 20;
 let forcar = false, musicas = [], atual = null, conjunto = "cp3_delay_limitado", live = {}, ultimaPronta = false;
@@ -194,7 +196,7 @@ function desenhaGravacoes() {
 function desenhaTudo() { desenhaMusicas(); desenhaOuvir(); desenhaPresets(); desenhaGravacoes(); }
 
 function mostraErro(e) {
-  $("status").innerHTML = `<b>Não deu para tocar</b><div class="erro">${e.message || e}</div>`;
+  poe($("status"), `<b>Não deu para tocar</b><div class="erro">${e.message || e}</div>`);
 }
 
 function desenhaLive() {
@@ -207,26 +209,26 @@ function desenhaLive() {
   const v = live.verificacao || {}, liberado = v.aprovado || forcar;
   $("livre").disabled = $("junto").disabled = !!live.ativo || live.blackbox === false || !liberado || v.rodando;
   $("verificar").disabled = !!live.ativo || v.rodando;
-  $("semVerif").innerHTML = liberado || live.ativo ? "" : `Rode a verificação (seção 0) para liberar. <a class="link" id="forcar">Tocar sem verificar</a>`;
+  poe($("semVerif"), liberado || live.ativo ? "" : `Rode a verificação (seção 0) para liberar. <a class="link" id="forcar">Tocar sem verificar</a>`);
   if ($("forcar")) $("forcar").onclick = () => { forcar = true; desenhaLive(); };
   $("parar").disabled = !live.ativo;
   const s = $("status"), nome = live.preset ? (NOMES[live.preset.split(/[\\/]/).slice(-2)[0]] || "") : "";
   if (live.ativo && live.junto) {
     const t = live.decorrido_s;
-    if (t == null) s.innerHTML = `<b>Abrindo a Blackbox…</b>`;
-    else if (t < CONTAGEM_S) s.innerHTML = `<b>Contagem: ${Math.min(4, Math.floor(t / .5) + 1)}…</b><span>prepare-se, a música entra no próximo tempo</span>`;
+    if (t == null) poe(s, `<b>Abrindo a Blackbox…</b>`);
+    else if (t < CONTAGEM_S) poe(s, `<b>Contagem: ${Math.min(4, Math.floor(t / .5) + 1)}…</b><span>prepare-se, a música entra no próximo tempo</span>`);
     else {
       const g = Math.min(TRECHO_S, t - CONTAGEM_S);
-      s.innerHTML = `<b>● Gravando ${Math.floor(g)} s de ${TRECHO_S} s</b><span>${nome}</span><div class="barra"><i style="width:${100 * g / TRECHO_S}%"></i></div>`;
+      poe(s, `<b>● Gravando ${Math.floor(g)} s de ${TRECHO_S} s</b><span>${nome}</span><div class="barra"><i style="width:${100 * g / TRECHO_S}%"></i></div>`);
     }
   } else if (live.ativo) {
-    s.innerHTML = `<b>▶ Tocando livre</b><span>${nome}${live.gravando ? " · gravando" : ""}. Troque o preset acima quando quiser.</span>`;
+    poe(s, `<b>▶ Tocando livre</b><span>${nome}${live.gravando ? " · gravando" : ""}. Troque o preset acima quando quiser.</span>`);
   } else if (live.erro) {
-    s.innerHTML = `<b>O live parou</b><div class="erro">${live.erro}</div>`;
+    poe(s, `<b>O live parou</b><div class="erro">${live.erro}</div>`);
   } else if (live.gravacao_pronta && live.gravando) {
-    s.innerHTML = `<b>✓ Gravação pronta</b><span>Ouça abaixo em "Suas gravações".</span>`;
+    poe(s, `<b>✓ Gravação pronta</b><span>Ouça abaixo em "Suas gravações".</span>`);
   } else {
-    s.innerHTML = `<b>Parado</b><span class="vazio">No "tocar junto" vêm 4 cliques e depois os 20 s da música sem a guitarra no fone.</span>`;
+    poe(s, `<b>Parado</b><span class="vazio">No "tocar junto" vêm 4 cliques e depois os 20 s da música sem a guitarra no fone.</span>`);
   }
   if (live.gravacao_pronta && !ultimaPronta) recarrega();
   ultimaPronta = !!live.gravacao_pronta;
@@ -234,7 +236,7 @@ function desenhaLive() {
 
 async function iniciar(junto) {
   try {
-    $("status").innerHTML = `<b>Abrindo a Blackbox…</b>`;
+    poe($("status"), `<b>Abrindo a Blackbox…</b>`);
     live = await api("/api/live/iniciar", { musica: atual.nome, conjunto, junto, gravar: junto || $("gravarLivre").checked, gate: $("gate").checked });
     desenhaLive();
   } catch (e) { mostraErro(e); }
@@ -253,7 +255,7 @@ async function recarrega() {
 
 function desenhaVerif(v) {
   const d = $("verif");
-  if (!v.quando) { d.innerHTML = ""; return; }
+  if (!v.quando) { poe(d, ""); return; }
   let h = "";
   if (v.rodando && v.fase) {
     const pct = v.nivel_db == null ? 0 : Math.max(0, Math.min(100, (v.nivel_db + 70) / 70 * 100));
@@ -266,7 +268,7 @@ function desenhaVerif(v) {
   if (v.erro) h += `<div class="erro">${v.erro}</div>`;
   if (v.terminou && !v.pergunta) h += v.aprovado ? `<div class="resumo ok">✓ Tudo certo: pode tocar.</div>`
                                                   : `<div class="resumo mal">Corrija os itens em vermelho e verifique de novo.</div>`;
-  d.innerHTML = h;
+  poe(d, h);
   if ($("bipeSim")) { $("bipeSim").onclick = () => respondeBipe(true); $("bipeNao").onclick = () => respondeBipe(false); }
 }
 async function respondeBipe(ouviu) { try { live = await api("/api/verifica/bipe", { ouviu }); desenhaLive(); } catch (e) { mostraErro(e); } }

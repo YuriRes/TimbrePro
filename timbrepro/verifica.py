@@ -227,7 +227,7 @@ def verifica(bipe=True, silencio_s=1.5, nota_s=3.0, liberar=False, aviso=print, 
     ativo = nota[np.abs(nota) > 10 ** ((chiado + 12) / 20)]
     sinal_ok = pico > abre + 12 and pico > -40
     add(_item("Sinal da guitarra na entrada", sinal_ok and pico < -0.5,
-              f"pico {pico:.1f} dBFS, {pico - abre:.0f} dB acima de onde o gate abre",
+              f"pico {pico:.1f} dBFS (o gate abre em {abre:.0f}; o bom é passar de {abre + 12:.0f})",
               ("a nota clipou: abaixe o ganho da Blackbox e rode `python -m timbrepro calibrate`" if pico >= -0.5 else
                "não chegou nota: confira o cabo, a entrada (Hi-Z) e o volume da guitarra")))
 
