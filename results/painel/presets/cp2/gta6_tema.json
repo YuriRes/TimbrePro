@@ -1,0 +1,16 @@
+{
+  "name": "gta6_tema (cp2)",
+  "params": {
+    "drive_gain": 0.43,
+    "drive_tone": 0.402,
+    "drive_level": 0.697,
+    "eq_low": 0.114,
+    "eq_mid": 0.471,
+    "eq_high": 0.909,
+    "delay_time": 0.703,
+    "delay_feedback": 0.563,
+    "delay_mix": 0.54,
+    "reverb_size": 0.841,
+    "reverb_mix": 0.399
+  }
+}

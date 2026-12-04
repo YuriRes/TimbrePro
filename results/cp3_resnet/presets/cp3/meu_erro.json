@@ -1,0 +1,16 @@
+{
+  "name": "meu_erro (cp3)",
+  "params": {
+    "drive_gain": 0.127,
+    "drive_tone": 0.49,
+    "drive_level": 0.5,
+    "eq_low": 0.334,
+    "eq_mid": 0.118,
+    "eq_high": 0.934,
+    "delay_time": 0.435,
+    "delay_feedback": 0.493,
+    "delay_mix": 0.564,
+    "reverb_size": 0.515,
+    "reverb_mix": 0.426
+  }
+}

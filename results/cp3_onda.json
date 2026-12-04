@@ -1,0 +1,373 @@
+{
+  "modelos": {
+    "cp2": "checkpoints_cp2/cnn.pt",
+    "planoB": "checkpoints/cp3_sem_degradacao/cnn.pt",
+    "cp3": "checkpoints/cp3/cnn.pt"
+  },
+  "linhas_de_base": [
+    "seco",
+    "medio"
+  ],
+  "egfxset": {
+    "BluesDriver": {
+      "seco": {
+        "mrstft_db": 17.39036117152482,
+        "ltas_db": 9.52646859887368,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 16.850868341228555,
+        "ltas_db": 9.969126619721779,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 9.411948542306362,
+        "ltas_db": 3.799646694320758,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 11.0439292560027,
+        "ltas_db": 4.830812200609261,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 11.483179298900794,
+        "ltas_db": 4.558390991842128,
+        "notas": 100
+      }
+    },
+    "TubeScreamer": {
+      "seco": {
+        "mrstft_db": 4.729428797525548,
+        "ltas_db": 4.77009578013319,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 4.200102599322985,
+        "ltas_db": 4.627994986368497,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 2.9478788267018676,
+        "ltas_db": 4.426768494622775,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 3.011871207703658,
+        "ltas_db": 4.46398345599377,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 3.0755913789557985,
+        "ltas_db": 4.4554491386996276,
+        "notas": 100
+      }
+    },
+    "RAT": {
+      "seco": {
+        "mrstft_db": 14.327019089746653,
+        "ltas_db": 7.64426914829528,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 13.844571069987529,
+        "ltas_db": 7.6528989082991075,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 8.228904243791746,
+        "ltas_db": 3.512529002224682,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 9.710986827642383,
+        "ltas_db": 4.3907715502707445,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 9.678856981353398,
+        "ltas_db": 4.024751880267902,
+        "notas": 100
+      }
+    },
+    "Digital Delay": {
+      "seco": {
+        "mrstft_db": 0.7269493491038324,
+        "ltas_db": 0.8085240283655888,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 1.3190631557952261,
+        "ltas_db": 4.411368709533656,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 1.798588107328661,
+        "ltas_db": 5.022211268736362,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 2.0504821425346162,
+        "ltas_db": 4.923692730643417,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 1.6425705209473447,
+        "ltas_db": 4.181654304682652,
+        "notas": 100
+      }
+    },
+    "TapeEcho": {
+      "seco": {
+        "mrstft_db": 1.1361320341018615,
+        "ltas_db": 1.502082096183388,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 1.5250499503229036,
+        "ltas_db": 3.872694371341621,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 2.045089348404728,
+        "ltas_db": 5.9000334550118385,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 2.214322811532107,
+        "ltas_db": 5.580679920701459,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 1.8840631625166566,
+        "ltas_db": 4.797692634580404,
+        "notas": 100
+      }
+    },
+    "Sweep Echo": {
+      "seco": {
+        "mrstft_db": 0.5686080214769544,
+        "ltas_db": 2.0753613501760886,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 1.3392272882496457,
+        "ltas_db": 4.153903384913021,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 1.9488588334359478,
+        "ltas_db": 6.188718679078648,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 2.025631475257655,
+        "ltas_db": 5.583791829170466,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 1.5505378091921957,
+        "ltas_db": 4.7562483341622475,
+        "notas": 100
+      }
+    },
+    "Plate Reverb": {
+      "seco": {
+        "mrstft_db": 1.9626016282353786,
+        "ltas_db": 4.664706145710673,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 2.266926607735105,
+        "ltas_db": 6.609230485600994,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 1.9563633663710889,
+        "ltas_db": 4.460285013870634,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 2.0969390164472914,
+        "ltas_db": 4.67775852824634,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 1.9900302774342342,
+        "ltas_db": 4.379760466177484,
+        "notas": 100
+      }
+    },
+    "Hall Reverb": {
+      "seco": {
+        "mrstft_db": 2.1674833035174377,
+        "ltas_db": 4.188317741567261,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 2.2336513538634173,
+        "ltas_db": 6.456523485191017,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 2.2212243022689777,
+        "ltas_db": 4.641901069473265,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 2.154736103026027,
+        "ltas_db": 4.429271296519218,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 2.282139988760452,
+        "ltas_db": 4.760842014428643,
+        "notas": 100
+      }
+    },
+    "Spring Reverb": {
+      "seco": {
+        "mrstft_db": 2.321841049635459,
+        "ltas_db": 4.147591814409584,
+        "notas": 100
+      },
+      "medio": {
+        "mrstft_db": 2.361798489141443,
+        "ltas_db": 6.3855194447345776,
+        "notas": 100
+      },
+      "cp2": {
+        "mrstft_db": 2.237394055487802,
+        "ltas_db": 4.657252813948764,
+        "notas": 100
+      },
+      "planoB": {
+        "mrstft_db": 2.2694169345374733,
+        "ltas_db": 4.594036478303941,
+        "notas": 100
+      },
+      "cp3": {
+        "mrstft_db": 2.348755258543601,
+        "ltas_db": 4.596175344679546,
+        "notas": 100
+      }
+    }
+  },
+  "dis_musicas": [
+    "data/di/idmt/idmt_d4_careersg_fast_classical_1_80BPM.flac",
+    "data/di/idmt/idmt_d4_careersg_slow_rock_6_100BPM.flac",
+    "data/di/guitar-techs/gt_P3_music_01.flac"
+  ],
+  "musicas": {
+    "back_in_black": {
+      "seco": {
+        "ltas_db": 10.964985310623499,
+        "centroide_oitavas": 2.329973068197353
+      },
+      "medio": {
+        "ltas_db": 8.731167425072904,
+        "centroide_oitavas": 2.278245059748057
+      },
+      "cp2": {
+        "ltas_db": 9.72150152093949,
+        "centroide_oitavas": 2.047062951036519
+      },
+      "planoB": {
+        "ltas_db": 10.516510522287895,
+        "centroide_oitavas": 2.275410749308921
+      },
+      "cp3": {
+        "ltas_db": 9.974408571366023,
+        "centroide_oitavas": 2.443877202142278
+      }
+    },
+    "do_i_wanna_know": {
+      "seco": {
+        "ltas_db": 7.9958313204054265,
+        "centroide_oitavas": 0.9761246419645134
+      },
+      "medio": {
+        "ltas_db": 8.28894082472123,
+        "centroide_oitavas": 0.9243966335152165
+      },
+      "cp2": {
+        "ltas_db": 5.805607322971359,
+        "centroide_oitavas": 0.890533757976169
+      },
+      "planoB": {
+        "ltas_db": 6.516861597268409,
+        "centroide_oitavas": 0.9951287682298983
+      },
+      "cp3": {
+        "ltas_db": 7.126747681484884,
+        "centroide_oitavas": 1.0877951248893452
+      }
+    },
+    "meu_erro": {
+      "seco": {
+        "ltas_db": 10.914824040398713,
+        "centroide_oitavas": 2.1396290789645676
+      },
+      "medio": {
+        "ltas_db": 10.041434588327084,
+        "centroide_oitavas": 2.0879010705152705
+      },
+      "cp2": {
+        "ltas_db": 9.274736508786079,
+        "centroide_oitavas": 2.0619562387935457
+      },
+      "planoB": {
+        "ltas_db": 9.971581455684353,
+        "centroide_oitavas": 1.9745587517154004
+      },
+      "cp3": {
+        "ltas_db": 10.271062757853015,
+        "centroide_oitavas": 2.2491102979472184
+      }
+    },
+    "paranoid": {
+      "seco": {
+        "ltas_db": 8.312668660737002,
+        "centroide_oitavas": 1.6165899735490423
+      },
+      "medio": {
+        "ltas_db": 10.132913866016862,
+        "centroide_oitavas": 1.5648619650997453
+      },
+      "cp2": {
+        "ltas_db": 6.520888170868207,
+        "centroide_oitavas": 0.8634588945504605
+      },
+      "planoB": {
+        "ltas_db": 5.958503711330657,
+        "centroide_oitavas": 1.1540276306460817
+      },
+      "cp3": {
+        "ltas_db": 8.734308361708061,
+        "centroide_oitavas": 1.2433455994478784
+      }
+    },
+    "pride_and_joy": {
+      "seco": {
+        "ltas_db": 9.3406881199735,
+        "centroide_oitavas": 1.4626034179325906
+      },
+      "medio": {
+        "ltas_db": 9.443995437338065,
+        "centroide_oitavas": 1.4108754094832936
+      },
+      "cp2": {
+        "ltas_db": 6.94508578898796,
+        "centroide_oitavas": 1.2246991853048952
+      },
+      "planoB": {
+        "ltas_db": 6.518446330140144,
+        "centroide_oitavas": 1.1911027436762398
+      },
+      "cp3": {
+        "ltas_db": 9.15385040660073,
+        "centroide_oitavas": 1.625542267378842
+      }
+    }
+  }
+}

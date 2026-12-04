@@ -1,0 +1,16 @@
+{
+  "name": "pride_and_joy (cp3)",
+  "params": {
+    "drive_gain": 0.604,
+    "drive_tone": 0.478,
+    "drive_level": 0.5,
+    "eq_low": 0.376,
+    "eq_mid": 0.096,
+    "eq_high": 0.811,
+    "delay_time": 0.26,
+    "delay_feedback": 0.822,
+    "delay_mix": 0.568,
+    "reverb_size": 0.382,
+    "reverb_mix": 0.455
+  }
+}

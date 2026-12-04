@@ -1,0 +1,16 @@
+{
+  "name": "back_in_black (cp3)",
+  "params": {
+    "drive_gain": 0.58,
+    "drive_tone": 0.273,
+    "drive_level": 0.5,
+    "eq_low": 0.456,
+    "eq_mid": 0.06,
+    "eq_high": 0.788,
+    "delay_time": 0.502,
+    "delay_feedback": 0.724,
+    "delay_mix": 0.562,
+    "reverb_size": 0.48,
+    "reverb_mix": 0.0
+  }
+}

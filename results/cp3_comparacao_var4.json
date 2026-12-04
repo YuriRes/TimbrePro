@@ -1,0 +1,126 @@
+{
+  "var4": {
+    "mae8_test_in": 0.19495627347062136,
+    "acc_delay_on_test_in": 0.7364999999999999,
+    "acc_reverb_on_test_in": 0.8465,
+    "mae8_test_out": 0.18373018662388602,
+    "acc_delay_on_test_out": 0.7535000000000001,
+    "acc_reverb_on_test_out": 0.8805000000000001,
+    "mae8_test_degradado": 0.2156983009624141,
+    "acc_delay_on_test_degradado": 0.6779999999999999,
+    "acc_reverb_on_test_degradado": 0.768,
+    "egfx_direcao": {
+      "BluesDriver": 1.0,
+      "TubeScreamer": 1.0,
+      "RAT": 1.0,
+      "Digital Delay": 0.782608695652174,
+      "TapeEcho": 0.703416149068323,
+      "Sweep Echo": 0.7565217391304347,
+      "Plate Reverb": 0.9681159420289855,
+      "Hall Reverb": 0.9768115942028985,
+      "Spring Reverb": 0.981159420289855
+    },
+    "egfx_onda": 3.6503340544643788,
+    "egfx_onda_por_tipo": {
+      "distorcao": 7.383933595544261,
+      "delay": 1.2705707265403294,
+      "reverb": 2.296497841308548
+    },
+    "musicas_ltas": 5.924784934300277,
+    "musicas_ltas_matcheq": 5.712607305183262,
+    "chaves_musicas": {
+      "back_in_black": {
+        "delay_on": 0.658,
+        "reverb_on": 0.99
+      },
+      "do_i_wanna_know": {
+        "delay_on": 0.818,
+        "reverb_on": 0.988
+      },
+      "meu_erro": {
+        "delay_on": 0.973,
+        "reverb_on": 0.971
+      },
+      "paranoid": {
+        "delay_on": 0.862,
+        "reverb_on": 0.888
+      },
+      "pride_and_joy": {
+        "delay_on": 0.911,
+        "reverb_on": 0.978
+      }
+    }
+  },
+  "var1_amp": {
+    "mae8_test_in": 0.1821511924368831,
+    "acc_delay_on_test_in": 0.764,
+    "acc_reverb_on_test_in": 0.8625,
+    "mae8_test_out": 0.173903526520895,
+    "acc_delay_on_test_out": 0.7675,
+    "acc_reverb_on_test_out": 0.8985,
+    "mae8_test_degradado": 0.1860018494278997,
+    "acc_delay_on_test_degradado": 0.7484999999999999,
+    "acc_reverb_on_test_degradado": 0.845,
+    "egfx_direcao": {
+      "BluesDriver": 1.0,
+      "TubeScreamer": 1.0,
+      "RAT": 1.0,
+      "Digital Delay": 0.9594202898550724,
+      "TapeEcho": 0.9611801242236024,
+      "Sweep Echo": 0.908695652173913,
+      "Plate Reverb": 0.9115942028985508,
+      "Hall Reverb": 0.9681159420289855,
+      "Spring Reverb": 0.9666666666666667
+    },
+    "egfx_onda": 3.326216505871394,
+    "egfx_onda_por_tipo": {
+      "distorcao": 6.392170201082376,
+      "delay": 1.3653843196620385,
+      "reverb": 2.221094996869768
+    },
+    "musicas_ltas": 6.732472091521975,
+    "musicas_ltas_matcheq": 6.67179276931999,
+    "chaves_musicas": {
+      "back_in_black": {
+        "delay_on": 0.931,
+        "reverb_on": 0.996
+      },
+      "do_i_wanna_know": {
+        "delay_on": 0.968,
+        "reverb_on": 0.998
+      },
+      "meu_erro": {
+        "delay_on": 0.997,
+        "reverb_on": 0.967
+      },
+      "paranoid": {
+        "delay_on": 0.978,
+        "reverb_on": 0.957
+      },
+      "pride_and_joy": {
+        "delay_on": 0.98,
+        "reverb_on": 0.993
+      }
+    }
+  },
+  "seco": {
+    "egfx_onda": 5.0367138272075485,
+    "egfx_onda_por_tipo": {
+      "distorcao": 12.148936352932338,
+      "delay": 0.810563134894216,
+      "reverb": 2.1506419937960914
+    },
+    "musicas_ltas": 9.505799490427629,
+    "musicas_ltas_matcheq": 2.341859567949419
+  },
+  "medio": {
+    "egfx_onda": 5.10458431729409,
+    "egfx_onda_por_tipo": {
+      "distorcao": 11.631847336846356,
+      "delay": 1.3944467981225916,
+      "reverb": 2.287458816913322
+    },
+    "musicas_ltas": 9.32769042829523,
+    "musicas_ltas_matcheq": 5.25762652448281
+  }
+}

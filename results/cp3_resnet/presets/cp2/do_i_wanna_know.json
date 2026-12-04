@@ -1,0 +1,16 @@
+{
+  "name": "do_i_wanna_know (cp2)",
+  "params": {
+    "drive_gain": 0.489,
+    "drive_tone": 0.562,
+    "drive_level": 0.932,
+    "eq_low": 0.191,
+    "eq_mid": 0.188,
+    "eq_high": 0.912,
+    "delay_time": 0.801,
+    "delay_feedback": 0.427,
+    "delay_mix": 0.793,
+    "reverb_size": 0.766,
+    "reverb_mix": 0.713
+  }
+}

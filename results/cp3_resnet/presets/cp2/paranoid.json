@@ -1,0 +1,16 @@
+{
+  "name": "paranoid (cp2)",
+  "params": {
+    "drive_gain": 0.725,
+    "drive_tone": 0.569,
+    "drive_level": 0.855,
+    "eq_low": 0.015,
+    "eq_mid": 0.452,
+    "eq_high": 0.86,
+    "delay_time": 0.659,
+    "delay_feedback": 0.412,
+    "delay_mix": 0.675,
+    "reverb_size": 0.824,
+    "reverb_mix": 0.149
+  }
+}

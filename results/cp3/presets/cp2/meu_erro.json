@@ -1,0 +1,16 @@
+{
+  "name": "meu_erro (cp2)",
+  "params": {
+    "drive_gain": 0.034,
+    "drive_tone": 0.715,
+    "drive_level": 0.845,
+    "eq_low": 0.196,
+    "eq_mid": 0.232,
+    "eq_high": 0.938,
+    "delay_time": 0.65,
+    "delay_feedback": 0.538,
+    "delay_mix": 0.74,
+    "reverb_size": 0.761,
+    "reverb_mix": 0.456
+  }
+}

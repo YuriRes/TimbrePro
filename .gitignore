@@ -19,3 +19,22 @@ checkpoints/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Teste de escuta às cegas: a chave e o resumo com as respostas ficam fora até o fim do teste
+results/cp3.json
+results/cp3/escuta/
+**/chave.json
+
+# Gerados ou locais: logs, caches do painel, gravações, artefato exportado, arrays e áudio baixado
+logs/
+results/gravacoes/
+results/painel/cache/
+results/painel/niveis.json
+results/painel/artefato/
+checkpoints_cp2/
+*.npz
+*.m4a
+*.webm
+lancar.ps1
+status.ps1
+rodar_tudo.cmd

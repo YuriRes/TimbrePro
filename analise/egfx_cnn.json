@@ -1,0 +1,200 @@
+{
+  "BluesDriver": {
+    "tipo": "distorção",
+    "parametro": "drive_gain",
+    "notas": 690,
+    "fracao_subiu": 1.0,
+    "mediana_delta": 0.6579926013946533,
+    "mediana_limpo": 0.2739439606666565,
+    "mediana_pedal": 0.9431760311126709,
+    "mediana_delta_todos": {
+      "drive_gain": 0.6579926013946533,
+      "drive_tone": 0.08459973335266113,
+      "drive_level": 0.4088633060455322,
+      "eq_low": -0.06803401559591293,
+      "eq_mid": 0.3563503921031952,
+      "eq_high": -0.017783641815185547,
+      "delay_time": 0.21415458619594574,
+      "delay_feedback": 0.29993534088134766,
+      "delay_mix": 0.3177356719970703,
+      "reverb_size": 0.2365238219499588,
+      "reverb_mix": -0.16217708587646484
+    }
+  },
+  "TubeScreamer": {
+    "tipo": "distorção",
+    "parametro": "drive_gain",
+    "notas": 689,
+    "fracao_subiu": 1.0,
+    "mediana_delta": 0.6284538507461548,
+    "mediana_limpo": 0.27422982454299927,
+    "mediana_pedal": 0.9317672252655029,
+    "mediana_delta_todos": {
+      "drive_gain": 0.6284538507461548,
+      "drive_tone": -0.231279194355011,
+      "drive_level": 0.01525232195854187,
+      "eq_low": -0.0428471714258194,
+      "eq_mid": 0.11388787627220154,
+      "eq_high": -0.19774609804153442,
+      "delay_time": 0.3513167202472687,
+      "delay_feedback": 0.22858789563179016,
+      "delay_mix": 0.10648298263549805,
+      "reverb_size": 0.17651712894439697,
+      "reverb_mix": 0.015042275190353394
+    }
+  },
+  "RAT": {
+    "tipo": "distorção",
+    "parametro": "drive_gain",
+    "notas": 690,
+    "fracao_subiu": 1.0,
+    "mediana_delta": 0.6698222160339355,
+    "mediana_limpo": 0.2739439606666565,
+    "mediana_pedal": 0.9502196311950684,
+    "mediana_delta_todos": {
+      "drive_gain": 0.6698222160339355,
+      "drive_tone": -0.05123347043991089,
+      "drive_level": 0.43600189685821533,
+      "eq_low": -0.06466632336378098,
+      "eq_mid": 0.40322965383529663,
+      "eq_high": -0.20634043216705322,
+      "delay_time": 0.243438720703125,
+      "delay_feedback": 0.19882231950759888,
+      "delay_mix": 0.35646936297416687,
+      "reverb_size": 0.14446084201335907,
+      "reverb_mix": -0.165741428732872
+    }
+  },
+  "Digital Delay": {
+    "tipo": "delay",
+    "parametro": "delay_mix",
+    "notas": 690,
+    "fracao_subiu": 0.9884057971014493,
+    "mediana_delta": 0.3134382367134094,
+    "mediana_limpo": 0.2336564064025879,
+    "mediana_pedal": 0.5677557587623596,
+    "mediana_delta_todos": {
+      "drive_gain": -0.04092375934123993,
+      "drive_tone": 0.019075363874435425,
+      "drive_level": 0.08928224444389343,
+      "eq_low": 0.023485831916332245,
+      "eq_mid": 0.02225440740585327,
+      "eq_high": 0.01392054557800293,
+      "delay_time": 0.37521612644195557,
+      "delay_feedback": 0.12072762101888657,
+      "delay_mix": 0.3134382367134094,
+      "reverb_size": 0.09779542684555054,
+      "reverb_mix": -0.13311251997947693
+    }
+  },
+  "TapeEcho": {
+    "tipo": "delay",
+    "parametro": "delay_mix",
+    "notas": 644,
+    "fracao_subiu": 0.9922360248447205,
+    "mediana_delta": 0.3982809782028198,
+    "mediana_limpo": 0.22915932536125183,
+    "mediana_pedal": 0.6564944982528687,
+    "mediana_delta_todos": {
+      "drive_gain": -0.0076148733496665955,
+      "drive_tone": -0.0055103302001953125,
+      "drive_level": 0.06426766514778137,
+      "eq_low": 0.03672574460506439,
+      "eq_mid": -0.009142152965068817,
+      "eq_high": 0.05037163197994232,
+      "delay_time": 0.40003928542137146,
+      "delay_feedback": 0.15505912899971008,
+      "delay_mix": 0.3982809782028198,
+      "reverb_size": 0.10250748693943024,
+      "reverb_mix": -0.09881356358528137
+    }
+  },
+  "Sweep Echo": {
+    "tipo": "delay",
+    "parametro": "delay_mix",
+    "notas": 690,
+    "fracao_subiu": 0.9710144927536232,
+    "mediana_delta": 0.16043391823768616,
+    "mediana_limpo": 0.2336564064025879,
+    "mediana_pedal": 0.4173029065132141,
+    "mediana_delta_todos": {
+      "drive_gain": 0.014414377510547638,
+      "drive_tone": -0.023996472358703613,
+      "drive_level": 0.04640349745750427,
+      "eq_low": -0.045671507716178894,
+      "eq_mid": -0.03892733156681061,
+      "eq_high": -0.020921766757965088,
+      "delay_time": 0.09131819009780884,
+      "delay_feedback": 0.040124692022800446,
+      "delay_mix": 0.16043391823768616,
+      "reverb_size": 0.04258263111114502,
+      "reverb_mix": -0.024136226624250412
+    }
+  },
+  "Plate Reverb": {
+    "tipo": "reverb",
+    "parametro": "reverb_mix",
+    "notas": 690,
+    "fracao_subiu": 0.5855072463768116,
+    "mediana_delta": 0.03156035393476486,
+    "mediana_limpo": 0.19646424055099487,
+    "mediana_pedal": 0.22649945318698883,
+    "mediana_delta_todos": {
+      "drive_gain": 0.05658327788114548,
+      "drive_tone": 0.08463287353515625,
+      "drive_level": -0.00015448033809661865,
+      "eq_low": -0.16738566756248474,
+      "eq_mid": 0.012867264449596405,
+      "eq_high": 0.0972873866558075,
+      "delay_time": 0.06561289727687836,
+      "delay_feedback": 0.03551115095615387,
+      "delay_mix": -0.045031994581222534,
+      "reverb_size": 0.1787967085838318,
+      "reverb_mix": 0.03156035393476486
+    }
+  },
+  "Hall Reverb": {
+    "tipo": "reverb",
+    "parametro": "reverb_mix",
+    "notas": 690,
+    "fracao_subiu": 0.6898550724637681,
+    "mediana_delta": 0.08947092294692993,
+    "mediana_limpo": 0.19646424055099487,
+    "mediana_pedal": 0.30846983194351196,
+    "mediana_delta_todos": {
+      "drive_gain": 0.10608255118131638,
+      "drive_tone": 0.06691727042198181,
+      "drive_level": 0.058935925364494324,
+      "eq_low": -0.21637001633644104,
+      "eq_mid": 0.14627589285373688,
+      "eq_high": 0.07994946837425232,
+      "delay_time": 0.19700929522514343,
+      "delay_feedback": 0.1164713129401207,
+      "delay_mix": -0.03539782017469406,
+      "reverb_size": 0.4090809226036072,
+      "reverb_mix": 0.08947092294692993
+    }
+  },
+  "Spring Reverb": {
+    "tipo": "reverb",
+    "parametro": "reverb_mix",
+    "notas": 690,
+    "fracao_subiu": 0.7260869565217392,
+    "mediana_delta": 0.09358952939510345,
+    "mediana_limpo": 0.19646424055099487,
+    "mediana_pedal": 0.32093656063079834,
+    "mediana_delta_todos": {
+      "drive_gain": 0.1138761043548584,
+      "drive_tone": 0.06617322564125061,
+      "drive_level": 0.05056791007518768,
+      "eq_low": -0.21553745865821838,
+      "eq_mid": 0.15671278536319733,
+      "eq_high": 0.07249912619590759,
+      "delay_time": 0.19153593480587006,
+      "delay_feedback": 0.09117811918258667,
+      "delay_mix": -0.05071323364973068,
+      "reverb_size": 0.3998262584209442,
+      "reverb_mix": 0.09358952939510345
+    }
+  }
+}
