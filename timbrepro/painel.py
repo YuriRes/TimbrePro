@@ -164,7 +164,9 @@ def estado_musicas():
             p = _preset_path(nome, conjunto)
             if p:
                 presets[conjunto] = {"params": _ler_preset(p), "arquivo": str(p)}
-        lista.append({"nome": nome, "arquivo": str(caminho), "tem_stem": _stem(nome).exists(),
+        tem_stem = _stem(nome).exists()
+        lista.append({"nome": nome, "arquivo": str(caminho), "tem_stem": tem_stem,
+                      "inicio_s": _inicio_trecho(nome) if tem_stem else 0.0,
                       "presets": presets, "chaves": _chaves(nome)})
     return lista
 
