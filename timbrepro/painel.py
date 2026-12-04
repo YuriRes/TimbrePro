@@ -27,6 +27,7 @@ SEPARADO = RAIZ / "data" / "separado"
 PRESETS = [RAIZ / "results" / "cp3" / "presets", RAIZ / "results" / "painel" / "presets"]
 NOVOS = RAIZ / "results" / "painel" / "presets"
 CACHE = RAIZ / "results" / "painel" / "cache"
+GRAVACOES = RAIZ / "results" / "gravacoes"
 # O mesmo DI do teste de escuta do avalia-cp3, para as prévias serem comparáveis com ele.
 DI = RAIZ / "data" / "di" / "idmt" / "idmt_d4_careersg_fast_classical_1_80BPM.flac"
 MODELOS = {"cp3": RAIZ / "checkpoints" / "cp3" / "cnn.pt", "cp2": RAIZ / "checkpoints_cp2" / "cnn.pt"}
@@ -180,16 +181,18 @@ class Live:
         self.proc = None
         self.saida = []
         self.preset = None
+        self.gravando = None
         self._trava = threading.Lock()
 
     def ativo(self):
         return self.proc is not None and self.proc.poll() is None
 
     def iniciar(self, preset, device="20,19", samplerate=44100, bloco=256, gate_db=-50.0,
-                sem_gate=False, ganho_db=None, bypass=False):
+                sem_gate=False, ganho_db=None, bypass=False, gravar=False, musica=""):
         with self._trava:
             if self.ativo():
                 raise RuntimeError("o live já está rodando")
+            self.gravando = None
             cmd = [sys.executable, "-m", "timbrepro", "live", "--preset", str(preset),
                    "--device", str(device), "--samplerate", str(int(samplerate)), "--block", str(int(bloco))]
             cmd += ["--no-gate"] if sem_gate else ["--gate-db", str(float(gate_db))]
@@ -197,6 +200,10 @@ class Live:
                 cmd += ["--input-gain-db", str(float(ganho_db))]
             if bypass:
                 cmd += ["--bypass"]
+            if gravar:
+                pasta = GRAVACOES / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{musica or Path(preset).stem}"
+                cmd += ["--grava", str(pasta)]
+                self.gravando = str(pasta.resolve())
             env = dict(os.environ, TIMBREPRO_WASAPI="exclusivo" if int(samplerate) == 44100 else "1",
                        PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
             self.saida = ["$ " + " ".join(cmd[1:])]
@@ -233,7 +240,9 @@ class Live:
             self.proc.terminate()
 
     def estado(self):
-        return {"ativo": self.ativo(), "preset": self.preset, "saida": self.saida[-40:]}
+        ativo = self.ativo()
+        gravando = self.gravando if ativo or (self.gravando and Path(self.gravando, "saida.wav").exists()) else None
+        return {"ativo": ativo, "preset": self.preset, "gravando": gravando, "saida": self.saida[-40:]}
 
 
 LIVE = Live()
@@ -359,8 +368,9 @@ class Painel(BaseHTTPRequestHandler):
                 return self._json({"musica": adicionar(q["nome"], corpo)})
             dados = json.loads(corpo or b"{}")
             if url.path == "/api/live/iniciar":
-                preset = _preset_path(dados.pop("musica"), dados.pop("conjunto"))
-                LIVE.iniciar(preset, **dados)
+                musica = dados.pop("musica")
+                preset = _preset_path(musica, dados.pop("conjunto"))
+                LIVE.iniciar(preset, musica=musica, **dados)
             elif url.path == "/api/live/trocar":
                 LIVE.trocar(_preset_path(dados["musica"], dados["conjunto"]))
             elif url.path == "/api/live/parar":

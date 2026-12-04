@@ -116,9 +116,11 @@
       <label>Dispositivos <input type="text" id="device" value="20,19" style="width:72px"></label>
       <label>Taxa <select id="taxa"><option value="44100" selected>44,1 kHz (exclusiva)</option><option value="48000">48 kHz (compartilhada)</option></select></label>
       <label><input type="checkbox" id="bypass"> bypass</label>
+      <label><input type="checkbox" id="gravar"> <b>● gravar</b> (guitarra crua e som processado)</label>
     </div>
     <div class="ctl"><button class="bt prim" id="tocar">▶ Tocar</button><button class="bt" id="trocar" disabled>Trocar para este preset</button>
       <button class="bt parar" id="parar" disabled>■ Parar</button></div>
+    <p class="nota" id="gravInfo" style="color:var(--verm)"></p>
     <pre class="log" id="log">O live ainda não foi iniciado.</pre>
     <p class="nota">No modo exclusivo o live ocupa a interface: as prévias desta página não tocam por ela até você clicar em Parar. O gate só muda num novo Tocar.</p>
   </div>
@@ -270,6 +272,8 @@ function desenhaLive(L) {
   document.getElementById("led").classList.toggle("on", L.ativo);
   if (!LOCAL) return;
   document.getElementById("tocar").disabled = L.ativo; document.getElementById("trocar").disabled = !L.ativo; document.getElementById("parar").disabled = !L.ativo;
+  const gv = document.getElementById("gravInfo");
+  gv.textContent = L.gravando ? (L.ativo ? "● Gravando. Ao clicar em Parar, os arquivos vão para " : "Gravação salva em ") + L.gravando + "\ (entrada.wav e saida.wav)" : "";
   if (L.saida.length) { const log = document.getElementById("log"), fim = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
     log.textContent = L.saida.join("\n"); if (fim) log.scrollTop = log.scrollHeight; }
 }
@@ -291,7 +295,7 @@ function liga() {
   $("gate").addEventListener("input", e => $("gateV").textContent = String(e.target.value).replace("-", "−"));
   $("tocar").addEventListener("click", async () => { document.querySelectorAll("audio").forEach(a => a.pause()); const g = $("ganho").value;
     try { desenhaLive(await post("/api/live/iniciar", { ...escolha(), gate_db: +$("gate").value, sem_gate: $("semGate").checked,
-      ganho_db: g === "" ? null : +g, bloco: +$("bloco").value, device: $("device").value, samplerate: +$("taxa").value, bypass: $("bypass").checked })); } catch (e) { aviso(e); } });
+      ganho_db: g === "" ? null : +g, bloco: +$("bloco").value, device: $("device").value, samplerate: +$("taxa").value, bypass: $("bypass").checked, gravar: $("gravar").checked })); } catch (e) { aviso(e); } });
   $("trocar").addEventListener("click", async () => { try { desenhaLive(await post("/api/live/trocar", escolha())); } catch (e) { aviso(e); } });
   $("parar").addEventListener("click", async () => { try { desenhaLive(await post("/api/live/parar")); } catch (e) { aviso(e); } });
   $("enviar").addEventListener("click", async () => { const arq = $("arquivo").files[0], b = $("enviar");
