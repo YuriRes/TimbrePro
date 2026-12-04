@@ -1,4 +1,4 @@
-"""Linha de comando: python -m timbrepro {render,live,calibrate,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real,avalia-cp3}."""
+"""Linha de comando: python -m timbrepro {render,live,painel,calibrate,bench,prepare,split,dataset,latency,train,match,evaluate,validate-real,avalia-cp3}."""
 
 import argparse
 import os
@@ -42,6 +42,12 @@ def cmd_live(args):
 
     run(args.preset, args.block, args.device, args.bypass, _ganho_entrada(args), args.samplerate,
         gate_db=None if args.no_gate else args.gate_db, grava=args.grava)
+
+
+def cmd_painel(args):
+    from timbrepro.painel import servir
+
+    servir(args.porta, not args.sem_navegador)
 
 
 def cmd_calibrate(args):
@@ -263,6 +269,11 @@ def main():
     live.add_argument("--no-gate", action="store_true", help="desliga o noise gate")
     live.add_argument("--grava", help="pasta onde salvar entrada.wav e saida.wav ao sair")
     live.set_defaults(func=cmd_live)
+
+    painel = commands.add_parser("painel", help="painel no navegador: músicas, presets, live e música nova")
+    painel.add_argument("--porta", type=int, default=8765)
+    painel.add_argument("--sem-navegador", action="store_true", help="não abre o navegador sozinho")
+    painel.set_defaults(func=cmd_painel)
 
     calib = commands.add_parser("calibrate",
                                 help="mede o nível da guitarra e sugere o ganho de entrada do live")

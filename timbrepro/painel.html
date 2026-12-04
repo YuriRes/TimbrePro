@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>TimbrePro · painel</title>
+<style>
+  :root {
+    --bg: #111317; --panel: #1a1d23; --panel2: #22262e; --line: #2e333d;
+    --text: #e8e9ec; --muted: #9aa0ab; --accent: #f2a93b; --ok: #4cc38a; --bad: #e5604f;
+    --c0: #f2a93b; --c1: #5aa9e6; --c2: #b28cf0; --c3: #4cc38a; --c4: #e5604f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 14px 22px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; }
+  header h1 b { color: var(--accent); }
+  header span { color: var(--muted); }
+  #app { display: grid; grid-template-columns: 270px 1fr; min-height: calc(100vh - 52px); }
+  aside { border-right: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+  main { padding: 18px 24px 40px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  h3 { margin: 0; font-size: 22px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .musica { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+  .musica:hover { background: var(--panel2); }
+  .musica.sel { background: var(--panel2); outline: 1px solid var(--accent); }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--line); color: var(--muted); }
+  .tag.nova { background: #2b3a2f; color: var(--ok); }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 7px 13px; cursor: pointer; font: inherit; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.prim { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 600; }
+  button.parar { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
+  .faixa { display: grid; grid-template-columns: 38px 230px 1fr; align-items: center; gap: 12px; padding: 6px 0; }
+  .faixa + .faixa { border-top: 1px solid var(--line); }
+  .play { width: 36px; height: 36px; border-radius: 50%; padding: 0; font-size: 14px; }
+  .rotulo b { display: block; }
+  .rotulo small { color: var(--muted); }
+  canvas.onda { width: 100%; height: 56px; cursor: pointer; display: block; }
+  .linha { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { padding: 4px 6px; text-align: left; }
+  th { color: var(--muted); font-weight: 500; }
+  .barra { height: 8px; background: var(--line); border-radius: 4px; position: relative; min-width: 70px; }
+  .barra i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+  .num { font-variant-numeric: tabular-nums; color: var(--muted); width: 38px; text-align: right; }
+  label { color: var(--muted); font-size: 13px; }
+  input[type=text], input[type=number], select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  input[type=range] { accent-color: var(--accent); }
+  pre { background: #0b0c0f; border: 1px solid var(--line); border-radius: 8px; padding: 10px; height: 170px; overflow: auto; margin: 10px 0 0; font-size: 12px; color: #c9ccd2; white-space: pre-wrap; }
+  .aviso { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: inline-block; }
+  .ponto.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .etapa { font-size: 13px; padding: 2px 0; color: var(--muted); }
+  .etapa.ok { color: var(--ok); } .etapa.ok::before { content: "✓ "; }
+  .etapa.agora { color: var(--accent); } .etapa.agora::before { content: "● "; }
+  .etapa.falta::before { content: "○ "; }
+  .erro { color: var(--bad); font-size: 13px; white-space: pre-wrap; }
+  .legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; margin-top: 6px; }
+  .legenda span::before { content: ""; display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; background: var(--cor); }
+  .conj { display: flex; gap: 6px; flex-wrap: wrap; }
+  .conj label { display: flex; gap: 5px; align-items: center; background: var(--panel2); border: 1px solid var(--line); padding: 5px 10px; border-radius: 7px; cursor: pointer; color: var(--text); }
+  .conj label:has(input:checked) { border-color: var(--accent); }
+  .chaves { color: var(--muted); font-size: 13px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } .faixa { grid-template-columns: 38px 170px 1fr; } }
+</style>
+</head>
+<body>
+<header><h1>Timbre<b>Pro</b></h1><span>painel do Checkpoint 3: músicas reais, presets e guitarra ao vivo</span></header>
+<div id="app">
+  <aside>
+    <div>
+      <h2>Músicas</h2>
+      <div id="lista"></div>
+    </div>
+    <div class="card">
+      <h2>Adicionar música</h2>
+      <input type="file" id="arquivo" accept=".wav,.flac,.mp3,.ogg,.m4a" style="width:100%">
+      <div class="linha" style="margin-top:10px"><button class="prim" id="enviar">Rodar pipeline</button></div>
+      <div id="jobs" style="margin-top:10px"></div>
+      <div class="aviso">Separa a guitarra com o Demucs (alguns minutos na GPU), prevê o preset com a CNN do CP3 e do CP2, limita o delay e gera as prévias.</div>
+    </div>
+  </aside>
+  <main>
+    <div class="linha" style="justify-content:space-between">
+      <div><h3 id="titulo">…</h3><div class="chaves" id="chaves"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Ouvir: trecho real, guitarra separada e os presets tocados no mesmo DI</h2>
+      <div id="faixas"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Espectro médio (LTAS, dB em relação à média)</h2>
+        <canvas id="ltas" style="width:100%;height:230px"></canvas>
+        <div class="legenda" id="legenda"></div>
+        <div class="aviso" id="dist"></div>
+      </div>
+      <div class="card">
+        <h2>Parâmetros dos presets</h2>
+        <table id="params"></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="ponto" id="ponto"></span>&nbsp; Tocar ao vivo com a guitarra</h2>
+      <div class="conj" id="conjLive"></div>
+      <div class="linha" style="margin-top:12px">
+        <label>Noise gate <input type="range" id="gate" min="-75" max="-25" step="1" value="-50"> <span id="gateV">-50</span> dBFS</label>
+        <label><input type="checkbox" id="semGate"> sem gate</label>
+        <label>Ganho de entrada <input type="number" id="ganho" step="0.5" placeholder="calibrado" style="width:95px"> dB</label>
+        <label>Bloco <select id="bloco"><option>128</option><option selected>256</option><option>512</option></select></label>
+        <label>Dispositivos <input type="text" id="device" value="20,19" style="width:70px"></label>
+        <label>Taxa <select id="taxa"><option value="44100" selected>44,1 kHz (WASAPI exclusiva)</option><option value="48000">48 kHz (compartilhada)</option></select></label>
+        <label><input type="checkbox" id="bypass"> bypass</label>
+      </div>
+      <div class="linha" style="margin-top:12px">
+        <button class="prim" id="tocar">▶ Tocar</button>
+        <button id="trocar" disabled>Trocar para este preset</button>
+        <button class="parar" id="parar" disabled>■ Parar</button>
+      </div>
+      <pre id="log">O live ainda não foi iniciado.</pre>
+      <div class="aviso">No modo exclusivo, o live ocupa a interface: as prévias do navegador param de tocar por ela até você clicar em Parar. Trocar de preset não reinicia o áudio. O gate só muda num novo Tocar.</div>
+    </div>
+  </main>
+</div>
+
+<script>
+const CORES = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"];
+const corCss = v => getComputedStyle(document.documentElement).getPropertyValue(v.slice(4, -1)).trim();
+let E = null, atual = null, tocando = null, ondas = {};
+
+async function api(caminho, opcoes) {
+  const r = await fetch(caminho, opcoes);
+  const j = await r.json();
+  if (!r.ok || j.erro) throw new Error(j.erro || r.statusText);
+  return j;
+}
+const post = (c, corpo) => api(c, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo || {}) });
+
+async function carregar(manter) {
+  E = await api("/api/estado");
+  if (!atual || !E.musicas.find(m => m.nome === atual)) atual = E.musicas[0] && E.musicas[0].nome;
+  desenharLista();
+  desenharJobs();
+  desenharLive(E.live);
+  if (!manter) mostrar(atual);
+}
+
+function desenharLista() {
+  const novas = new Set(Object.keys(E.jobs));
+  document.getElementById("lista").innerHTML = E.musicas.map(m =>
+    `<div class="musica ${m.nome === atual ? "sel" : ""}" data-n="${m.nome}">
+       <span>${m.nome.replaceAll("_", " ")}</span>
+       ${novas.has(m.nome) || m.arquivo.includes("musicas_novas") ? '<span class="tag nova">nova</span>'
+         : !m.tem_stem ? '<span class="tag">sem stem</span>' : ""}</div>`).join("");
+  document.querySelectorAll(".musica").forEach(d => d.onclick = () => { atual = d.dataset.n; desenharLista(); mostrar(atual); });
+}
+
+function faixasDe(m) {
+  const f = [{ tipo: "mix", rotulo: "Trecho real", sub: `${E.trecho_s} s da gravação original` }];
+  if (m.tem_stem) f.push({ tipo: "guitarra", rotulo: "Guitarra separada", sub: "o mesmo trecho, stem do Demucs" });
+  f.push({ tipo: "di", rotulo: "DI seco", sub: "guitarra limpa, sem efeitos" });
+  Object.keys(E.conjuntos).forEach((c, i) => {
+    if (m.presets[c]) f.push({ tipo: "preset", conjunto: c, rotulo: E.conjuntos[c], sub: "o DI tocado com o preset", cor: CORES[i] });
+  });
+  return f;
+}
+
+function mostrar(nome) {
+  const m = E.musicas.find(x => x.nome === nome);
+  if (!m) { document.getElementById("titulo").textContent = "Nenhuma música"; return; }
+  pararPrevia();
+  document.getElementById("titulo").textContent = nome.replaceAll("_", " ");
+  const ch = Object.entries(m.chaves || {});
+  document.getElementById("chaves").textContent = ch.length
+    ? "Chaves do CP3: " + ch.map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(" · ") : "";
+  const faixas = faixasDe(m);
+  document.getElementById("faixas").innerHTML = faixas.map((f, i) =>
+    `<div class="faixa"><button class="play" data-i="${i}">▶</button>
+      <div class="rotulo"><b ${f.cor ? `style="color:${f.cor}"` : ""}>${f.rotulo}</b><small>${f.sub}</small></div>
+      <canvas class="onda" data-i="${i}"></canvas></div>`).join("");
+  ondas = {};
+  faixas.forEach((f, i) => {
+    const q = `musica=${encodeURIComponent(nome)}&tipo=${f.tipo}${f.conjunto ? "&conjunto=" + f.conjunto : ""}`;
+    f.url = "/audio?" + q;
+    api("/api/onda?" + q).then(o => { ondas[i] = { ...o, f }; desenharOnda(i, 0); desenharLtas(faixas); })
+      .catch(e => { const c = document.querySelector(`canvas.onda[data-i="${i}"]`); c.replaceWith(Object.assign(document.createElement("div"), { className: "erro", textContent: e.message })); });
+  });
+  document.querySelectorAll(".play").forEach(b => b.onclick = () => tocarPrevia(+b.dataset.i, faixas));
+  document.querySelectorAll("canvas.onda").forEach(c => c.onclick = ev => {
+    const i = +c.dataset.i, frac = ev.offsetX / c.clientWidth;
+    if (!tocando || tocando.i !== i) tocarPrevia(i, faixas, frac); else tocando.audio.currentTime = frac * tocando.audio.duration;
+  });
+  desenharParams(m);
+  desenharConjLive(m);
+}
+
+function desenharOnda(i, progresso) {
+  const c = document.querySelector(`canvas.onda[data-i="${i}"]`), o = ondas[i];
+  if (!c || !o) return;
+  const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio;
+  const g = c.getContext("2d"), n = o.max.length, meio = h / 2;
+  const cor = o.f.cor ? corCss(o.f.cor) : "#8d94a1";
+  for (let k = 0; k < n; k++) {
+    const x = k / n * w;
+    g.fillStyle = k / n <= progresso ? cor : (o.f.cor ? cor + "66" : "#4a505b");
+    g.fillRect(x, meio - o.max[k] * meio, Math.max(1, w / n), (o.max[k] - o.min[k]) * meio || 1);
+  }
+}
+
+function pararPrevia() {
+  if (tocando) { tocando.audio.pause(); const b = document.querySelector(`.play[data-i="${tocando.i}"]`); if (b) b.textContent = "▶"; desenharOnda(tocando.i, 0); }
+  tocando = null;
+}
+
+function tocarPrevia(i, faixas, inicio) {
+  if (tocando && tocando.i === i && inicio === undefined) { pararPrevia(); return; }
+  pararPrevia();
+  const audio = new Audio(faixas[i].url);
+  tocando = { i, audio };
+  document.querySelector(`.play[data-i="${i}"]`).textContent = "■";
+  audio.addEventListener("loadedmetadata", () => { if (inicio) audio.currentTime = inicio * audio.duration; });
+  audio.addEventListener("ended", pararPrevia);
+  audio.play().catch(e => alert("Não deu para tocar: " + e.message));
+  const passo = () => { if (tocando && tocando.audio === audio) { desenharOnda(i, audio.currentTime / (audio.duration || 1)); requestAnimationFrame(passo); } };
+  passo();
+}
+
+function desenharLtas(faixas) {
+  const c = document.getElementById("ltas");
+  const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio;
+  const g = c.getContext("2d"), topo = 50, piso = -50, esq = 34 * devicePixelRatio, alt = h - 20 * devicePixelRatio;
+  const yDe = v => (topo - Math.min(topo, Math.max(piso, v))) / (topo - piso) * alt + 4;
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = "#2e333d"; g.fillStyle = "#9aa0ab"; g.font = `${11 * devicePixelRatio}px system-ui`;
+  for (let db = topo; db >= piso; db -= 10) {
+    const y = yDe(db);
+    g.beginPath(); g.moveTo(esq, y); g.lineTo(w, y); g.stroke(); g.fillText(db, 2, y + 4);
+  }
+  g.fillText("graves", esq + 2, h - 4); g.fillText("agudos", w - 48 * devicePixelRatio, h - 4);
+  const ref = Object.values(ondas).find(o => o.f.tipo === "guitarra");
+  const legenda = [], dists = [];
+  Object.values(ondas).forEach(o => {
+    if (!["guitarra", "preset", "di"].includes(o.f.tipo)) return;
+    const cor = o.f.tipo === "guitarra" ? "#e8e9ec" : o.f.tipo === "di" ? "#6b717c" : corCss(o.f.cor);
+    g.strokeStyle = cor; g.lineWidth = (o.f.tipo === "guitarra" ? 2.5 : 1.8) * devicePixelRatio;
+    g.setLineDash(o.f.tipo === "di" ? [5, 4] : []);
+    g.beginPath();
+    o.ltas.forEach((v, k) => {
+      const x = esq + k / (o.ltas.length - 1) * (w - esq - 2);
+      const y = yDe(v);
+      k ? g.lineTo(x, y) : g.moveTo(x, y);
+    });
+    g.stroke(); g.setLineDash([]);
+    legenda.push(`<span style="--cor:${cor}">${o.f.rotulo}</span>`);
+    if (ref && o !== ref) {
+      const d = o.ltas.reduce((s, v, k) => s + Math.abs(v - ref.ltas[k]), 0) / o.ltas.length;
+      dists.push(`${o.f.rotulo}: ${d.toFixed(1)} dB`);
+    }
+  });
+  document.getElementById("legenda").innerHTML = legenda.join("");
+  document.getElementById("dist").textContent = ref
+    ? "Distância de LTAS até a guitarra separada, a mesma métrica do relatório (dB, menor é mais parecido): " + dists.join(" · ") : "";
+}
+
+function desenharParams(m) {
+  const cs = Object.keys(E.conjuntos).filter(c => m.presets[c]);
+  const nomes = { drive_gain: "drive", drive_tone: "tom do drive", drive_level: "volume do drive", eq_low: "graves", eq_mid: "médios", eq_high: "agudos",
+    delay_time: "tempo do delay", delay_feedback: "repetições", delay_mix: "mix do delay", reverb_size: "tamanho do reverb", reverb_mix: "mix do reverb" };
+  document.getElementById("params").innerHTML =
+    `<tr><th></th>${cs.map(c => `<th style="color:${CORES[Object.keys(E.conjuntos).indexOf(c)]}">${E.conjuntos[c].split(",")[0]}${c === "cp3_delay_limitado" ? " lim." : c === "cp3" ? " orig." : ""}</th><th></th>`).join("")}</tr>` +
+    E.parametros.map(p => `<tr><td>${nomes[p] || p}</td>${cs.map(c => {
+      const v = m.presets[c].params[p], cor = CORES[Object.keys(E.conjuntos).indexOf(c)];
+      return `<td><div class="barra"><i style="width:${v * 100}%;background:${cor}"></i></div></td><td class="num">${v.toFixed(2)}</td>`;
+    }).join("")}</tr>`).join("");
+}
+
+function desenharConjLive(m) {
+  const sel = (document.querySelector("input[name=conjLive]:checked") || {}).value || "cp3_delay_limitado";
+  document.getElementById("conjLive").innerHTML = Object.keys(E.conjuntos).filter(c => m.presets[c]).map(c =>
+    `<label><input type="radio" name="conjLive" value="${c}" ${c === sel ? "checked" : ""}> ${m.nome.replaceAll("_", " ")} · ${E.conjuntos[c]}</label>`).join("")
+    || '<span class="aviso">Esta música ainda não tem preset.</span>';
+  if (!document.querySelector("input[name=conjLive]:checked")) { const r = document.querySelector("input[name=conjLive]"); if (r) r.checked = true; }
+}
+
+function desenharLive(L) {
+  document.getElementById("ponto").classList.toggle("on", L.ativo);
+  document.getElementById("tocar").disabled = L.ativo;
+  document.getElementById("trocar").disabled = !L.ativo;
+  document.getElementById("parar").disabled = !L.ativo;
+  if (L.saida.length) {
+    const log = document.getElementById("log"), fim = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+    log.textContent = L.saida.join("\n");
+    if (fim) log.scrollTop = log.scrollHeight;
+  }
+}
+
+function desenharJobs() {
+  const div = document.getElementById("jobs");
+  div.innerHTML = Object.values(E.jobs).sort((a, b) => b.inicio - a.inicio).map(j =>
+    `<div style="margin-bottom:10px"><b>${j.musica.replaceAll("_", " ")}</b>
+      ${j.etapas.map((e, k) => `<div class="etapa ${k < j.feitas ? "ok" : k === j.feitas && !j.fim && !j.erro ? "agora" : "falta"}">${e}</div>`).join("")}
+      ${j.erro ? `<div class="erro">${j.erro}</div>` : ""}</div>`).join("");
+}
+
+const escolhido = () => ({ musica: atual, conjunto: (document.querySelector("input[name=conjLive]:checked") || {}).value });
+
+document.getElementById("gate").oninput = e => document.getElementById("gateV").textContent = e.target.value;
+document.getElementById("tocar").onclick = async () => {
+  pararPrevia();
+  const ganho = document.getElementById("ganho").value;
+  try {
+    desenharLive(await post("/api/live/iniciar", { ...escolhido(),
+      gate_db: +document.getElementById("gate").value, sem_gate: document.getElementById("semGate").checked,
+      ganho_db: ganho === "" ? null : +ganho, bloco: +document.getElementById("bloco").value,
+      device: document.getElementById("device").value, samplerate: +document.getElementById("taxa").value,
+      bypass: document.getElementById("bypass").checked }));
+  } catch (e) { alert(e.message); }
+};
+document.getElementById("trocar").onclick = async () => { try { desenharLive(await post("/api/live/trocar", escolhido())); } catch (e) { alert(e.message); } };
+document.getElementById("parar").onclick = async () => { try { desenharLive(await post("/api/live/parar")); } catch (e) { alert(e.message); } };
+document.getElementById("enviar").onclick = async () => {
+  const f = document.getElementById("arquivo").files[0];
+  if (!f) { alert("Escolha um arquivo de áudio primeiro."); return; }
+  const b = document.getElementById("enviar"); b.disabled = true; b.textContent = "Enviando…";
+  try { const r = await api("/api/adicionar?nome=" + encodeURIComponent(f.name), { method: "POST", body: f }); atual = r.musica; await carregar(); }
+  catch (e) { alert(e.message); }
+  b.disabled = false; b.textContent = "Rodar pipeline";
+};
+
+let jobsAntes = "";
+setInterval(async () => {
+  try {
+    const L = await api("/api/live"); desenharLive(L);
+    if (Object.values(E.jobs).some(j => !j.fim) || jobsAntes) {
+      const novo = await api("/api/estado"), assinatura = JSON.stringify(Object.values(novo.jobs).map(j => [j.feitas, j.fim]));
+      if (assinatura !== jobsAntes) {
+        const terminou = Object.values(novo.jobs).some(j => j.fim && !j.erro && (E.jobs[j.musica] || {}).fim === false);
+        E = novo; desenharLista(); desenharJobs();
+        if (terminou) mostrar(atual);
+        jobsAntes = Object.values(novo.jobs).some(j => !j.fim) ? assinatura : "";
+      }
+    }
+  } catch (e) { }
+}, 1000);
+addEventListener("resize", () => { Object.keys(ondas).forEach(i => desenharOnda(+i, 0)); });
+carregar();
+</script>
+</body>
+</html>
