@@ -42,6 +42,36 @@ def make_callback(process, stats, junto=None):
     return callback
 
 
+def resolve_device(device, devices, hostapis, api=None):
+    """Troca nomes de dispositivo pelos números, (entrada, saída), na host API `api` se dada.
+
+    Os números mudam quando um fone ou headset é ligado, então o painel passa o nome
+    ("USB-Audio") e o número certo é procurado aqui. Números passam direto, mas com `api` dada
+    um número de outra host API vira erro claro em vez do -9984 do PortAudio.
+    """
+    if device is None:
+        return None
+    partes = device if isinstance(device, tuple) else (device, device)
+    canais = ("max_input_channels", "max_output_channels")
+    nome_api = lambda d: hostapis[d["hostapi"]]["name"]
+    saida = []
+    for parte, canal in zip(partes, canais):
+        lado = "entrada" if canal == canais[0] else "saída"
+        if isinstance(parte, int):
+            if api and api not in nome_api(devices[parte]):
+                raise ValueError(f"dispositivo {parte} ({devices[parte]['name']}) não é {api}; "
+                                 f"use o nome, por exemplo USB-Audio")
+            saida.append(parte)
+            continue
+        achados = [i for i, d in enumerate(devices)
+                   if parte.lower() in d["name"].lower() and d[canal] > 0
+                   and (api is None or api in nome_api(d))]
+        if not achados:
+            raise ValueError(f"nenhum dispositivo de {lado} com '{parte}'" + (f" em {api}" if api else ""))
+        saida.append(achados[0])
+    return tuple(saida)
+
+
 def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAMPLE_RATE,
         gate_db=-50.0, grava=None, junto=None, latencia_ms=None, acomp_db=-6.0, info=None):
     """Abre o stream e aceita trocas de preset pelo terminal até receber Enter vazio.
@@ -59,6 +89,13 @@ def run(preset, block_size, device=None, bypass=False, input_gain_db=0.0, sr=SAM
     # Importado aqui para o resto do pacote funcionar sem PortAudio.
     import sounddevice as sd
 
+    extra = sd.default.extra_settings  # par (entrada, saída) do sounddevice
+    wasapi = any(isinstance(e, sd.WasapiSettings) for e in (extra if hasattr(extra, "__iter__") else [extra]))
+    device = resolve_device(device, sd.query_devices(), sd.query_hostapis(),
+                            "WASAPI" if wasapi else None)
+    if device is not None:
+        nomes = sd.query_devices()
+        print(f"Entrada {device[0]}: {nomes[device[0]]['name']} | saída {device[1]}: {nomes[device[1]]['name']}")
     chain = FxChain(load_preset(preset), sr)
     stats = StreamStats()
     ganho = 10 ** (input_gain_db / 20)

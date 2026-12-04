@@ -213,7 +213,7 @@ class Live:
     def ativo(self):
         return self.proc is not None and self.proc.poll() is None
 
-    def iniciar(self, preset, device="20,19", samplerate=44100, bloco=256, gate_db=-50.0,
+    def iniciar(self, preset, device="USB-Audio", samplerate=44100, bloco=256, gate_db=-50.0,
                 sem_gate=False, ganho_db=None, bypass=False, gravar=False, musica="",
                 junto=False, fonte="acomp", latencia_ms=None, acomp_db=-6.0):
         with self._trava:
